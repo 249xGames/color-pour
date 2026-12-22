@@ -16,6 +16,14 @@ debug.keystore
 *.idsig
 keystore.properties
 **/keystore.properties
+key.properties
+**/key.properties
+
+# Signing material (local only, cf. signing/README.md; any future
+# *.keystore/*.jks above is ignored too)
+signing/*
+
+addons/colorpour_notifications/README.md
 
 # Android gradle export template (generated on export if needed)
 android/
@@ -42,3 +50,6 @@ GEMINI.md
 
 # Google Play store assets (generated locally, never committed)
 play/
+
+
+google-services.json

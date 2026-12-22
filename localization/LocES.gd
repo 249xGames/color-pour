@@ -30,6 +30,8 @@ const STRINGS: Dictionary = {
 	"music": "Música",
 	"haptics": "Vibración",
 	"reduced_motion": "Movimiento reducido",
+	"notifications": "Notificaciones",
+	"notifications_desc": "Nuevos niveles, eventos y ofertas",
 	"language": "Idioma",
 	"skin": "Aspecto",
 	"skin_default": "Predeterminado",

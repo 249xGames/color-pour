@@ -32,6 +32,11 @@ func default_data() -> Dictionary:
 			"reduced_motion": false,
 			"language": "en",
 			"skin": "default",
+			"notifications_enabled": true,
+			"notifications_asked": false,
+			"notifications_permission": "unknown",
+			"notification_topics": [],
+			"fcm_token": "",
 		},
 		"stats": {"wins": 0, "fails": 0, "pours": 0, "bursts": 0, "play_seconds": 0},
 	}

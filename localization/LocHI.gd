@@ -32,6 +32,8 @@ const STRINGS: Dictionary = {
 	"music": "संगीत",
 	"haptics": "हैप्टिक्स",
 	"reduced_motion": "कम गति",
+	"notifications": "सूचनाएं",
+	"notifications_desc": "नए स्तर, इवेंट और ऑफ़र",
 	"language": "भाषा",
 	"skin": "स्किन",
 	"skin_default": "डिफ़ॉल्ट",

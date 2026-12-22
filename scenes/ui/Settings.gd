@@ -62,8 +62,9 @@ func _card() -> PanelContainer:
 	return p
 
 
-func _make_toggle_row(key: String, label_key: String) -> void:
+func _make_toggle_row(key: String, label_key: String, desc_key: String = "") -> void:
 	var card: PanelContainer = _card()
+	card.set_meta("desc_key", desc_key)
 	_toggle_rows[key] = card
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)
@@ -74,11 +75,21 @@ func _make_toggle_row(key: String, label_key: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	m.add_child(row)
+	var text_col := VBoxContainer.new()
+	text_col.add_theme_constant_override("separation", 2)
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(text_col)
 	var lab: Label = UITheme.label(_t(label_key), 22, Color(0.16, 0.18, 0.28)) as Label
 	lab.name = "RowLabel"
 	lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(lab)
+	text_col.add_child(lab)
+	if desc_key != "":
+		var desc: Label = UITheme.label(_t(desc_key), 16, Color(0.42, 0.45, 0.55)) as Label
+		desc.name = "RowDesc"
+		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text_col.add_child(desc)
 	var cb: Button = UITheme.toggle_button()
 	cb.toggled.connect(_on_toggle.bind(key))
 	row.add_child(cb)
@@ -123,6 +134,7 @@ func _build() -> void:
 	_make_toggle_row("sfx", "sound")
 	_make_toggle_row("haptics", "haptics")
 	_make_toggle_row("reduced_motion", "reduced_motion")
+	_make_toggle_row("notifications_enabled", "notifications", "notifications_desc")
 	# Language row.
 	var lang_card: PanelContainer = _card()
 	content.add_child(lang_card)
@@ -180,6 +192,14 @@ func _on_toggle(value: bool, key: String) -> void:
 	var cb: Button = _toggles.get(key) as Button
 	if cb != null:
 		cb.text = "✓" if value else "—"
+	if key == "notifications_enabled":
+		# NotificationsManager owns the side effects (permission request on
+		# enable, topic unsubscribe + FCM auto-init off on disable) and saves
+		# the setting itself.
+		var nm: Node = get_node_or_null("/root/NotificationsManager")
+		if nm != null and nm.has_method("set_enabled"):
+			nm.call("set_enabled", value)
+			return
 	_set_setting(key, value)
 
 
@@ -225,12 +245,13 @@ func refresh(_arg: String = "") -> void:
 		_build()
 	_back_button.text = _t("back")
 	_title_label.text = _t("settings")
-	var keys: Array[String] = ["music", "sfx", "haptics", "reduced_motion"]
+	var keys: Array[String] = ["music", "sfx", "haptics", "reduced_motion", "notifications_enabled"]
 	var label_keys: Dictionary = {
 		"music": "music",
 		"sfx": "sound",
 		"haptics": "haptics",
 		"reduced_motion": "reduced_motion",
+		"notifications_enabled": "notifications",
 	}
 	for key in keys:
 		var cb: Button = _toggles.get(key) as Button
@@ -243,6 +264,11 @@ func refresh(_arg: String = "") -> void:
 			var lab: Label = card.find_child("RowLabel", true, false) as Label
 			if lab != null:
 				lab.text = _t(str(label_keys[key]))
+			var desc_key: String = str(card.get_meta("desc_key", "")) if card.has_meta("desc_key") else ""
+			if desc_key != "":
+				var desc: Label = card.find_child("RowDesc", true, false) as Label
+				if desc != null:
+					desc.text = _t(desc_key)
 	var lang_label: Label = find_child("LangLabel", true, false) as Label
 	if lang_label != null:
 		lang_label.text = _t("language")

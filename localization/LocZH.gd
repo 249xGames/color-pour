@@ -30,6 +30,8 @@ const STRINGS: Dictionary = {
 	"music": "音乐",
 	"haptics": "触觉反馈",
 	"reduced_motion": "减少动态效果",
+	"notifications": "通知",
+	"notifications_desc": "新关卡、活动和优惠",
 	"language": "语言",
 	"skin": "外观",
 	"skin_default": "默认",

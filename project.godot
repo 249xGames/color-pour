@@ -31,6 +31,7 @@ LocalizationManager="*res://autoload/LocalizationManager.gd"
 AudioManager="*res://autoload/AudioManager.gd"
 AdsManager="*res://autoload/AdsManager.gd"
 IAPManager="*res://autoload/IAPManager.gd"
+NotificationsManager="*res://autoload/NotificationsManager.gd"
 
 [display]
 
@@ -42,7 +43,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/admob/plugin.cfg")
+enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/colorpour_notifications/plugin.cfg")
 
 [input_devices]
 

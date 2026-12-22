@@ -18,6 +18,7 @@ func _init() -> void:
 	_test_validator()
 	_test_solver_tiny()
 	_test_levels()
+	_test_notifications()
 	print("SUMMARY: %d passed, %d failed" % [_passed, _failed])
 	for n: String in _failed_names:
 		print("FAILED: " + n)
@@ -317,3 +318,98 @@ func _test_levels() -> void:
 				if not bool(b.pour(int(mv[0]), int(mv[1])).get("ok", false)):
 					replay_ok = false
 			check(replay_ok and b.is_won() and not b.failed, "level %d solution replays to a win" % lid)
+
+
+const _NM_SCRIPT := preload("res://autoload/NotificationsManager.gd")
+
+
+func _nm_with_mock(grant_on_request: bool, already_granted: bool = false) -> Array:
+	var mock: Variant = _NM_SCRIPT.MockProvider.new()
+	mock.mock_grant_on_request = grant_on_request
+	mock.mock_permission_granted = already_granted
+	var nm: Variant = _NM_SCRIPT.new()
+	nm.configure(mock)
+	return [nm, mock]
+
+
+func _test_notifications() -> void:
+	# Topic contract: 3 fixed topics + 1 language topic.
+	var probe: Variant = _NM_SCRIPT.new()
+	probe.configure(_NM_SCRIPT.MockProvider.new())
+	var topics: Array = probe.all_topics()
+	check(topics.size() == 4, "notifications: exactly 4 auto topics")
+	check(topics.has("colorpour_all"), "notifications: topic colorpour_all")
+	check(topics.has("colorpour_new_levels"), "notifications: topic colorpour_new_levels")
+	check(topics.has("colorpour_events"), "notifications: topic colorpour_events")
+	check(topics.has("colorpour_lang_en"), "notifications: default lang topic en")
+	check(_NM_SCRIPT.lang_topic("ar") == "colorpour_lang_ar", "notifications: lang_topic ar")
+	check(_NM_SCRIPT.lang_topic("xx") == "colorpour_lang_en", "notifications: lang_topic fallback en")
+	var topic_re := RegEx.new()
+	topic_re.compile("^[a-zA-Z0-9\\-_.~%]{1,900}$")
+	var all_valid: bool = true
+	for t: String in topics:
+		if topic_re.search(t) == null:
+			all_valid = false
+	check(all_valid, "notifications: all topics match FCM topic regex")
+
+	# First launch, user grants: permission asked once, 4 topics subscribed,
+	# token fetched and stored.
+	var pair: Array = _nm_with_mock(true)
+	var nm: Variant = pair[0]
+	var mock: Variant = pair[1]
+	nm.ensure_permission_and_subscribe(false)
+	check(mock.permission_requests == 1, "notifications: grant flow asks permission once")
+	check(nm.was_asked(), "notifications: grant flow records asked")
+	check(nm.permission_state() == "granted", "notifications: grant flow records granted")
+	check(nm.subscribed_topics().size() == 4, "notifications: grant flow subscribes 4 topics")
+	check(nm.is_subscribed_to("colorpour_new_levels"), "notifications: subscribed to new_levels topic")
+	check(mock.subscribed_topics.size() == 4, "notifications: mock saw 4 subscriptions")
+	check(nm.fcm_token == "mock-fcm-token-0001", "notifications: token fetched after grant")
+	nm.ensure_permission_and_subscribe(false)
+	check(mock.permission_requests == 1, "notifications: granted flow does not re-ask")
+
+	# Denial: asked once, nothing subscribed, no nagging on later launches.
+	var pair2: Array = _nm_with_mock(false)
+	var nm2: Variant = pair2[0]
+	var mock2: Variant = pair2[1]
+	nm2.ensure_permission_and_subscribe(false)
+	check(mock2.permission_requests == 1, "notifications: deny flow asks once")
+	check(nm2.permission_state() == "denied", "notifications: deny flow records denied")
+	check(nm2.subscribed_topics().is_empty(), "notifications: deny flow subscribes nothing")
+	nm2.ensure_permission_and_subscribe(false)
+	check(mock2.permission_requests == 1, "notifications: deny flow does not re-ask unforced")
+	nm2.ensure_permission_and_subscribe(true)
+	check(mock2.permission_requests == 2, "notifications: forced ensure re-asks after denial")
+
+	# Permission already held (e.g. Android < 13 or granted before): subscribe
+	# immediately without a permission request.
+	var pair3: Array = _nm_with_mock(true, true)
+	var nm3: Variant = pair3[0]
+	var mock3: Variant = pair3[1]
+	nm3.ensure_permission_and_subscribe(false)
+	check(mock3.permission_requests == 0, "notifications: pre-granted flow skips request")
+	check(nm3.subscribed_topics().size() == 4, "notifications: pre-granted flow subscribes 4")
+
+	# Settings toggle off: unsubscribe everything + auto-init off; on again
+	# (permission still held) resubscribes.
+	nm.set_enabled(false)
+	check(not nm.is_enabled(), "notifications: toggle off disables")
+	check(nm.subscribed_topics().is_empty(), "notifications: toggle off clears saved topics")
+	check(mock.subscribed_topics.is_empty(), "notifications: toggle off unsubscribes provider")
+	check(not mock.auto_init_enabled, "notifications: toggle off disables FCM auto-init")
+	nm.set_enabled(true)
+	check(nm.subscribed_topics().size() == 4, "notifications: toggle on resubscribes")
+	check(mock.auto_init_enabled, "notifications: toggle on re-enables FCM auto-init")
+
+	# Opted-out users are never subscribed even when permission is forced.
+	var pair4: Array = _nm_with_mock(true)
+	var nm4: Variant = pair4[0]
+	nm4.set_enabled(false)
+	nm4.ensure_permission_and_subscribe(true)
+	check(nm4.subscribed_topics().is_empty(), "notifications: disabled blocks forced subscribe")
+
+	# Language change swaps only the lang topic.
+	nm._on_language_changed("ar")
+	check(nm.is_subscribed_to("colorpour_lang_ar"), "notifications: lang change subscribes ar topic")
+	check(not nm.is_subscribed_to("colorpour_lang_en"), "notifications: lang change drops en topic")
+	check(nm.is_subscribed_to("colorpour_all"), "notifications: lang change keeps fixed topics")
