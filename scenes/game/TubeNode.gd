@@ -18,6 +18,7 @@ var _lift_px: float = 0.0
 var _base_position: Vector2 = Vector2.ZERO
 var _last_tap_msec: int = 0
 var _glass_style: StyleBoxFlat = null
+var _glass_skin: String = ""
 var _selection_style: StyleBoxFlat = null
 var _selection_skin: String = ""
 var _layer_styles: Dictionary = {}
@@ -243,11 +244,23 @@ func _draw_lock(glass: Rect2) -> void:
 
 
 func _ensure_styles() -> void:
-	if _glass_style != null:
+	if _glass_style != null and _glass_skin == skin:
 		return
 	_glass_style = StyleBoxFlat.new()
-	_glass_style.bg_color = Color(1.0, 1.0, 1.0, 0.18)
-	_glass_style.border_color = Color(0.35, 0.42, 0.55, 0.55)
+	_glass_skin = skin
+	match skin:
+		"pastel":
+			_glass_style.bg_color = Color(1.0, 1.0, 1.0, 0.24)
+			_glass_style.border_color = Color(0.55, 0.55, 0.62, 0.50)
+		"neon":
+			_glass_style.bg_color = Color(1.0, 0.40, 0.80, 0.10)
+			_glass_style.border_color = Color(0.95, 0.35, 0.75, 0.75)
+		"crystal":
+			_glass_style.bg_color = Color(0.70, 0.88, 1.0, 0.22)
+			_glass_style.border_color = Color(0.45, 0.70, 0.95, 0.75)
+		_:
+			_glass_style.bg_color = Color(1.0, 1.0, 1.0, 0.18)
+			_glass_style.border_color = Color(0.35, 0.42, 0.55, 0.55)
 	_glass_style.set_border_width_all(2)
 	_glass_style.set_corner_radius_all(18)
 

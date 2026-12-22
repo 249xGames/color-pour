@@ -194,6 +194,17 @@ func _add_skin_row(key: String, sku: String, active_skin: String) -> void:
 	var name_label: Label = UITheme.label(_t("skin_" + key), 22, Color(0.16, 0.18, 0.28)) as Label
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 4)
+	for cid_v in ["berry", "mango", "mint", "sky"]:
+		var chip := PanelContainer.new()
+		var cs := StyleBoxFlat.new()
+		cs.bg_color = PourColorPalette.color_of(str(cid_v), key)
+		cs.set_corner_radius_all(6)
+		chip.add_theme_stylebox_override("panel", cs)
+		chip.custom_minimum_size = Vector2(20.0, 20.0)
+		chips.add_child(chip)
+	row.add_child(chips)
 	if key == active_skin:
 		var active: Label = UITheme.label(_t("selected"), 20, Color(0.2, 0.65, 0.35)) as Label
 		row.add_child(active)

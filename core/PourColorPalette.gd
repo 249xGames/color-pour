@@ -20,12 +20,13 @@ static func color_of(id: String, skin: String = "default") -> Color:
 	var c: Color = _base_color(id)
 	match skin:
 		"pastel":
-			return c.lerp(Color.WHITE, 0.35)
+			return c.lerp(Color.WHITE, 0.52)
 		"neon":
-			var bright: Color = c.lightened(0.12)
-			return Color.from_hsv(bright.h, 1.0, bright.v, bright.a)
+			var bright: Color = c.lightened(0.20)
+			return Color.from_hsv(bright.h, 1.0, clampf(bright.v * 1.18, 0.0, 1.0), bright.a)
 		"crystal":
-			return c.lerp(Color(0.75, 0.9, 1.0), 0.18)
+			var icy: Color = c.lerp(Color(0.72, 0.88, 1.0), 0.38)
+			return Color.from_hsv(icy.h, icy.s * 0.55, icy.v, icy.a)
 		_:
 			return c
 
