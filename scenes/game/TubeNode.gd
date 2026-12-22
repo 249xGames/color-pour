@@ -1,0 +1,303 @@
+class_name TubeNode
+extends Control
+## One glass tube: draws liquid layers, overflow rim, lock and selection.
+
+signal tapped(index: int)
+
+var tube_id: String = ""
+var tube_index: int = -1
+var capacity: int = 4
+var skin: String = "default"
+var display_layers: Array[String] = []
+var is_selected: bool = false
+var is_locked_now: bool = false
+var has_overflow: bool = false
+var wave_phase: float = 0.0
+
+var _lift_px: float = 0.0
+var _base_position: Vector2 = Vector2.ZERO
+var _last_tap_msec: int = 0
+var _glass_style: StyleBoxFlat = null
+var _selection_style: StyleBoxFlat = null
+var _selection_skin: String = ""
+var _layer_styles: Dictionary = {}
+var _lift_tween: Tween = null
+var _shake_tween: Tween = null
+var _bounce_tween: Tween = null
+var _tilt_tween: Tween = null
+var _reduced_motion: bool = false
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	custom_minimum_size = Vector2(90.0, 260.0)
+
+
+func _ready() -> void:
+	_reduced_motion = _read_reduced_motion()
+	resized.connect(_on_resized)
+	_update_pivot()
+
+
+func setup(p_id: String, p_index: int, cap: int, p_skin: String) -> void:
+	tube_id = p_id
+	tube_index = p_index
+	capacity = maxi(1, cap)
+	skin = p_skin
+	_reduced_motion = _read_reduced_motion()
+	_update_pivot()
+	queue_redraw()
+
+
+func refresh_from_state(t: TubeState, locked: bool) -> void:
+	tube_id = t.id
+	display_layers.clear()
+	display_layers.append_array(t.layers)
+	has_overflow = t.size() > capacity
+	is_locked_now = locked
+	queue_redraw()
+
+
+func set_display(arr: Array) -> void:
+	display_layers.clear()
+	for v in arr:
+		display_layers.append(str(v))
+	has_overflow = display_layers.size() > capacity
+	queue_redraw()
+
+
+func set_selected(on: bool) -> void:
+	is_selected = on
+	if _lift_tween != null and _lift_tween.is_valid():
+		_lift_tween.kill()
+	_lift_tween = create_tween()
+	var target: float = -14.0 if on else 0.0
+	_lift_tween.tween_method(_set_lift, _lift_px, target, 0.01 if _reduced_motion else 0.15)
+	queue_redraw()
+
+
+func shake() -> void:
+	if _reduced_motion:
+		return
+	_base_position = position
+	pivot_offset = _center_pivot()
+	if _shake_tween != null and _shake_tween.is_valid():
+		_shake_tween.kill()
+	_shake_tween = create_tween()
+	_shake_tween.tween_property(self, "position:x", _base_position.x + 8.0, 0.05)
+	_shake_tween.tween_property(self, "position:x", _base_position.x - 8.0, 0.06)
+	_shake_tween.tween_property(self, "position:x", _base_position.x + 5.0, 0.06)
+	_shake_tween.tween_property(self, "position:x", _base_position.x, 0.06)
+
+
+func bounce() -> void:
+	if _reduced_motion:
+		return
+	pivot_offset = _center_pivot()
+	if _bounce_tween != null and _bounce_tween.is_valid():
+		_bounce_tween.kill()
+	scale = Vector2.ONE
+	_bounce_tween = create_tween()
+	_bounce_tween.tween_property(self, "scale", Vector2(1.06, 1.06), 0.09)
+	_bounce_tween.tween_property(self, "scale", Vector2.ONE, 0.13)
+
+
+func set_tilt(dir: float) -> void:
+	pivot_offset = _bottom_pivot()
+	if _tilt_tween != null and _tilt_tween.is_valid():
+		_tilt_tween.kill()
+	_tilt_tween = create_tween()
+	var target: float = clampf(dir, -1.0, 1.0) * 0.18
+	_tilt_tween.tween_property(self, "rotation", target, 0.01 if _reduced_motion else 0.18)
+
+
+func _process(delta: float) -> void:
+	if (is_selected or has_overflow) and not _reduced_motion:
+		wave_phase += delta * 3.0
+		queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	var pressed_now: bool = false
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			pressed_now = true
+	elif event is InputEventScreenTouch:
+		var st: InputEventScreenTouch = event as InputEventScreenTouch
+		if st.pressed:
+			pressed_now = true
+	if not pressed_now:
+		return
+	var now: int = Time.get_ticks_msec()
+	if now - _last_tap_msec < 200:
+		return
+	_last_tap_msec = now
+	tapped.emit(tube_index)
+	accept_event()
+
+
+func _draw() -> void:
+	var rect_size: Vector2 = size if size.x > 10.0 and size.y > 10.0 else Vector2(90.0, 260.0)
+	var glass: Rect2 = Rect2(Vector2(6.0, 6.0 + _lift_px), rect_size - Vector2(12.0, 12.0))
+	var inner: Rect2 = Rect2(
+		glass.position.x + 5.0,
+		glass.position.y + 28.0,
+		glass.size.x - 10.0,
+		glass.size.y - 33.0
+	)
+	_ensure_styles()
+	draw_style_box(_glass_style, glass)
+
+	var cap: int = maxi(1, capacity)
+	var cell_h: float = inner.size.y / float(cap)
+	var inner_bottom: float = inner.position.y + inner.size.y
+	for i in display_layers.size():
+		var layer_id: String = display_layers[i]
+		var col: Color = PourColorPalette.color_of(layer_id, skin)
+		var is_bottom: bool = i == 0
+		if i < cap:
+			var y: float = inner_bottom - float(i + 1) * cell_h
+			var seg: Rect2 = Rect2(inner.position.x, y, inner.size.x, cell_h + 1.0)
+			draw_style_box(_style_for(col, is_bottom), seg)
+		else:
+			var over_col: Color = col.lerp(Color(1.0, 0.35, 0.10), 0.55)
+			var oy: float = inner.position.y - 9.0 * float(i - cap + 1)
+			var oseg: Rect2 = Rect2(inner.position.x, oy, inner.size.x, 8.0)
+			draw_style_box(_style_for(over_col, false), oseg)
+
+	if not display_layers.is_empty():
+		var top_i: int = display_layers.size() - 1
+		var top_rect: Rect2 = _layer_rect(top_i, inner, cell_h)
+		var top_col: Color = PourColorPalette.color_of(display_layers[top_i], skin)
+		if top_i >= cap:
+			top_col = top_col.lerp(Color(1.0, 0.35, 0.10), 0.55)
+		_draw_wave_top(top_rect, top_col.lightened(0.28))
+
+	# Glass highlight streak.
+	draw_rect(Rect2(glass.position.x + 8.0, glass.position.y + 12.0, 5.0, glass.size.y - 24.0), Color(1.0, 1.0, 1.0, 0.20))
+	draw_rect(Rect2(glass.position.x + 15.0, glass.position.y + 12.0, 2.0, glass.size.y - 24.0), Color(1.0, 1.0, 1.0, 0.28))
+
+	if has_overflow:
+		var pulse: float = 0.5 + 0.5 * sin(wave_phase * 2.0)
+		var rim_col: Color = Color(1.0, 0.38, 0.12, 0.75 + 0.25 * pulse)
+		draw_line(
+			Vector2(inner.position.x, inner.position.y - 1.0),
+			Vector2(inner.position.x + inner.size.x, inner.position.y - 1.0),
+			rim_col,
+			3.0 + 2.0 * pulse,
+			true
+		)
+
+	if is_selected:
+		draw_style_box(_selection_style_for(), glass.grow(2.0))
+
+	if is_locked_now:
+		_draw_lock(glass)
+
+
+func _layer_rect(i: int, inner: Rect2, cell_h: float) -> Rect2:
+	var cap: int = maxi(1, capacity)
+	if i < cap:
+		var bottom: float = inner.position.y + inner.size.y
+		var y: float = bottom - float(i + 1) * cell_h
+		return Rect2(inner.position.x, y, inner.size.x, cell_h)
+	var oy: float = inner.position.y - 9.0 * float(i - cap + 1)
+	return Rect2(inner.position.x, oy, inner.size.x, 8.0)
+
+
+func _draw_wave_top(r: Rect2, col: Color) -> void:
+	if r.size.x <= 4.0:
+		return
+	var band_h: float = minf(12.0, r.size.y * 0.35)
+	var pts: PackedVector2Array = PackedVector2Array()
+	pts.append(Vector2(r.position.x, r.position.y + band_h))
+	pts.append(Vector2(r.position.x + r.size.x, r.position.y + band_h))
+	var steps: int = 12
+	for s in range(steps, -1, -1):
+		var frac: float = float(s) / float(steps)
+		var x: float = r.position.x + frac * r.size.x
+		var y_off: float = sin(frac * TAU * 1.5 + wave_phase) * 3.0
+		pts.append(Vector2(x, r.position.y + y_off))
+	draw_colored_polygon(pts, col)
+
+
+func _draw_lock(glass: Rect2) -> void:
+	var cx: float = glass.position.x + glass.size.x * 0.5
+	var cy: float = glass.position.y + 42.0
+	var gray: Color = Color(0.32, 0.33, 0.38)
+	draw_circle(Vector2(cx, cy - 1.0), 17.0, Color(1.0, 1.0, 1.0, 0.88))
+	draw_arc(Vector2(cx, cy - 6.0), 10.0, PI, TAU, 20, gray, 3.5, true)
+	var body: Rect2 = Rect2(cx - 13.0, cy - 6.0, 26.0, 21.0)
+	draw_style_box(_style_for(gray.darkened(0.15), false), body)
+	draw_circle(Vector2(cx, cy + 3.0), 3.2, Color(0.92, 0.92, 0.95))
+	draw_rect(Rect2(cx - 1.6, cy + 3.0, 3.2, 6.0), Color(0.92, 0.92, 0.95))
+
+
+func _ensure_styles() -> void:
+	if _glass_style != null:
+		return
+	_glass_style = StyleBoxFlat.new()
+	_glass_style.bg_color = Color(1.0, 1.0, 1.0, 0.18)
+	_glass_style.border_color = Color(0.35, 0.42, 0.55, 0.55)
+	_glass_style.set_border_width_all(2)
+	_glass_style.set_corner_radius_all(18)
+
+
+func _selection_style_for() -> StyleBoxFlat:
+	if _selection_style != null and _selection_skin == skin:
+		return _selection_style
+	_selection_skin = skin
+	_selection_style = StyleBoxFlat.new()
+	_selection_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	_selection_style.border_color = PourColorPalette.color_of("berry", skin)
+	_selection_style.set_border_width_all(4)
+	_selection_style.set_corner_radius_all(20)
+	return _selection_style
+
+
+func _style_for(col: Color, is_bottom: bool) -> StyleBoxFlat:
+	var key: String = str(col.to_rgba32()) + ("_b" if is_bottom else "_n")
+	if _layer_styles.has(key):
+		return _layer_styles[key] as StyleBoxFlat
+	var s: StyleBoxFlat = StyleBoxFlat.new()
+	s.bg_color = col
+	s.set_corner_radius_all(0)
+	if is_bottom:
+		s.corner_radius_bottom_left = 12
+		s.corner_radius_bottom_right = 12
+	_layer_styles[key] = s
+	return s
+
+
+func _read_reduced_motion() -> bool:
+	var sm: Node = get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("get_setting"):
+		return bool(sm.call("get_setting", "reduced_motion", false))
+	return false
+
+
+func _set_lift(v: float) -> void:
+	_lift_px = v
+	queue_redraw()
+
+
+func _on_resized() -> void:
+	_update_pivot()
+
+
+func _update_pivot() -> void:
+	if absf(rotation) > 0.001:
+		pivot_offset = _bottom_pivot()
+	else:
+		pivot_offset = _center_pivot()
+
+
+func _center_pivot() -> Vector2:
+	var s: Vector2 = size if size.x > 1.0 and size.y > 1.0 else custom_minimum_size
+	return s * 0.5
+
+
+func _bottom_pivot() -> Vector2:
+	var s: Vector2 = size if size.x > 1.0 and size.y > 1.0 else custom_minimum_size
+	return Vector2(s.x * 0.5, s.y)

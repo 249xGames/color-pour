@@ -1,0 +1,1158 @@
+extends Control
+## Level screen: board layout, pour/boosters flow, win/fail modals. No class_name.
+
+signal exit_requested
+signal level_completed(level_id: int)
+
+const WIN_SCENE: String = "res://scenes/ui/win_modal.tscn"
+const FAIL_SCENE: String = "res://scenes/ui/fail_modal.tscn"
+
+var board: BoardState = null
+var level_data: Dictionary = {}
+var selected: int = -1
+var busy: bool = false
+var charges: Dictionary = {"undo": 3, "tube": 1, "clean": 1}
+var temp_tubes_used: int = 0
+var win_handled: bool = false
+var current_level_id: int = 0
+var skin: String = "default"
+
+var _paused_flag: bool = false
+var _level_gen: int = 0
+var _initial_tube_count: int = 0
+var _nav_busy: bool = false
+var _double_busy: bool = false
+var _double_granted: bool = false
+var _last_reward: int = 0
+var _last_sculpt_id: String = ""
+var _last_progress: float = 0.0
+var _last_fail_reason: String = "overflow"
+var _toast_tween: Tween = null
+
+var _level_label: Label = null
+var _coins_label: Label = null
+var _sculpt_bar: ProgressBar = null
+var _sculpt_label: Label = null
+var _toast_label: Label = null
+var _placeholder_label: Label = null
+var _board_host: Control = null
+var _pause_btn: Button = null
+var _undo_btn: Button = null
+var _tube_btn: Button = null
+var _clean_btn: Button = null
+var _booster_buttons: Dictionary = {}
+var _stream: PourStream = null
+var _preview_host: CenterContainer = null
+var _preview: SculptPreview = null
+var _pause_overlay: CenterContainer = null
+var _resume_btn: Button = null
+var _restart_btn: Button = null
+var _pause_menu_btn: Button = null
+var _modal_host: Control = null
+var _tube_nodes: Array[TubeNode] = []
+
+var _win_modal: Control = null
+var _fail_modal: Control = null
+var _fallback_win: CenterContainer = null
+var _fallback_win_reward: Label = null
+var _fallback_win_progress: Label = null
+var _fallback_win_double_btn: Button = null
+var _fallback_fail: CenterContainer = null
+var _fallback_fail_reason: Label = null
+var _fallback_second_btn: Button = null
+
+
+func _ready() -> void:
+	_build_ui()
+	_connect_autoload_signals()
+	_board_host.resized.connect(Callable(self, "_layout_tubes"))
+	_refresh_texts()
+	_refresh_hud()
+
+
+# ---------------------------------------------------------------- UI building
+
+func _build_ui() -> void:
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	margin.add_child(vbox)
+
+	# Top bar.
+	var top_bar: HBoxContainer = HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 8)
+	vbox.add_child(top_bar)
+
+	_pause_btn = UITheme.small_button("☰")
+	_pause_btn.pressed.connect(Callable(self, "_show_pause"))
+	top_bar.add_child(_pause_btn)
+
+	_level_label = UITheme.title_label("Color Pour")
+	_level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top_bar.add_child(_level_label)
+
+	var sculpt_box: HBoxContainer = HBoxContainer.new()
+	sculpt_box.add_theme_constant_override("separation", 4)
+	top_bar.add_child(sculpt_box)
+	_sculpt_bar = ProgressBar.new()
+	_sculpt_bar.min_value = 0.0
+	_sculpt_bar.max_value = 100.0
+	_sculpt_bar.value = 0.0
+	_sculpt_bar.show_percentage = false
+	_sculpt_bar.custom_minimum_size = Vector2(100.0, 14.0)
+	_sculpt_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sculpt_box.add_child(_sculpt_bar)
+	_sculpt_label = UITheme.label("0%", 14, Color(0.25, 0.27, 0.35))
+	_sculpt_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sculpt_box.add_child(_sculpt_label)
+
+	_coins_label = UITheme.label("● 0", 16, Color(0.85, 0.62, 0.10))
+	_coins_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_bar.add_child(_coins_label)
+
+	# Board host (never mirrored: Localization apply must skip it).
+	_board_host = Control.new()
+	_board_host.name = "BoardHost"
+	_board_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_board_host.set_meta("no_rtl", true)
+	vbox.add_child(_board_host)
+
+	_placeholder_label = UITheme.title_label("Color Pour")
+	_placeholder_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_placeholder_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_placeholder_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_placeholder_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board_host.add_child(_placeholder_label)
+
+	# Toast.
+	_toast_label = UITheme.label("", 16, Color(0.30, 0.24, 0.45))
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_label.custom_minimum_size = Vector2(0.0, 36.0)
+	_toast_label.modulate.a = 0.0
+	vbox.add_child(_toast_label)
+
+	# Booster bar.
+	var booster_bar: HBoxContainer = HBoxContainer.new()
+	booster_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	booster_bar.add_theme_constant_override("separation", 8)
+	vbox.add_child(booster_bar)
+	_undo_btn = UITheme.secondary_button("Undo")
+	_undo_btn.pressed.connect(Callable(self, "_on_undo_pressed"))
+	booster_bar.add_child(_undo_btn)
+	_tube_btn = UITheme.secondary_button("+ Tube")
+	_tube_btn.pressed.connect(Callable(self, "_on_tube_booster_pressed"))
+	booster_bar.add_child(_tube_btn)
+	_clean_btn = UITheme.secondary_button("Clean")
+	_clean_btn.pressed.connect(Callable(self, "_on_clean_pressed"))
+	booster_bar.add_child(_clean_btn)
+	_booster_buttons = {"undo": _undo_btn, "tube": _tube_btn, "clean": _clean_btn}
+
+	# Full-rect overlays, in draw order.
+	_stream = PourStream.new()
+	_stream.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_stream)
+
+	_preview_host = CenterContainer.new()
+	_preview_host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_preview_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview_host.visible = false
+	add_child(_preview_host)
+
+	_build_pause_overlay()
+
+	_modal_host = Control.new()
+	_modal_host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modal_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_modal_host)
+
+
+func _make_center_panel() -> Dictionary:
+	var root: CenterContainer = CenterContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.visible = false
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(300.0, 0.0)
+	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.99, 0.99, 1.0, 0.97), 18))
+	root.add_child(panel)
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 22)
+	margin.add_theme_constant_override("margin_right", 22)
+	margin.add_theme_constant_override("margin_top", 18)
+	margin.add_theme_constant_override("margin_bottom", 18)
+	panel.add_child(margin)
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	margin.add_child(vbox)
+	return {"root": root, "vbox": vbox}
+
+
+func _build_pause_overlay() -> void:
+	var parts: Dictionary = _make_center_panel()
+	_pause_overlay = parts["root"] as CenterContainer
+	var vbox: VBoxContainer = parts["vbox"] as VBoxContainer
+	add_child(_pause_overlay)
+	var title: Label = UITheme.title_label(_loc_or("paused", "Paused"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	_resume_btn = UITheme.primary_button(_loc_or("resume", "Resume"))
+	_resume_btn.pressed.connect(Callable(self, "_hide_pause"))
+	vbox.add_child(_resume_btn)
+	_restart_btn = UITheme.secondary_button(_loc_or("restart", "Restart"))
+	_restart_btn.pressed.connect(Callable(self, "_on_pause_restart"))
+	vbox.add_child(_restart_btn)
+	_pause_menu_btn = UITheme.secondary_button(_loc_or("menu", "Menu"))
+	_pause_menu_btn.pressed.connect(Callable(self, "_on_pause_menu"))
+	vbox.add_child(_pause_menu_btn)
+
+
+func _connect_autoload_signals() -> void:
+	if LocalizationManager.has_signal("language_changed"):
+		var cb: Callable = Callable(self, "_on_language_changed")
+		if not LocalizationManager.is_connected("language_changed", cb):
+			LocalizationManager.connect("language_changed", cb)
+	if EventBus.has_signal("save_changed"):
+		var cb2: Callable = Callable(self, "_on_save_changed")
+		if not EventBus.is_connected("save_changed", cb2):
+			EventBus.connect("save_changed", cb2)
+	if SaveManager.has_signal("save_changed"):
+		var cb3: Callable = Callable(self, "_on_save_changed")
+		if not SaveManager.is_connected("save_changed", cb3):
+			SaveManager.connect("save_changed", cb3)
+	if EventBus.has_signal("settings_changed"):
+		var cb4: Callable = Callable(self, "_on_settings_changed")
+		if not EventBus.is_connected("settings_changed", cb4):
+			EventBus.connect("settings_changed", cb4)
+	if SaveManager.has_signal("settings_changed"):
+		var cb5: Callable = Callable(self, "_on_settings_changed")
+		if not SaveManager.is_connected("settings_changed", cb5):
+			SaveManager.connect("settings_changed", cb5)
+
+
+# ---------------------------------------------------------------- level flow
+
+func start_level(level_id: int) -> void:
+	var data: Dictionary = LevelLoader.load_level(level_id)
+	if data.is_empty():
+		_toast(_loc_or("toast_no_level", "Level not found"))
+		return
+	level_data = data
+	board = BoardState.from_level(data)
+	if board == null:
+		_toast(_loc_or("toast_no_level", "Level not found"))
+		return
+	_level_gen += 1
+	current_level_id = level_id
+	charges = {"undo": 3, "tube": 1, "clean": 1}
+	temp_tubes_used = 0
+	selected = -1
+	busy = false
+	win_handled = false
+	_nav_busy = false
+	_double_busy = false
+	_double_granted = false
+	_paused_flag = false
+	_initial_tube_count = board.tubes.size()
+	skin = str(SaveManager.get_setting("skin", "default"))
+	if _placeholder_label != null:
+		_placeholder_label.visible = false
+	_hide_pause()
+	_hide_modals()
+	_clear_preview()
+	_rebuild_tube_nodes()
+	EventBus.track("level_start", {"level": level_id})
+	AudioManager.play_pop()
+	_layout_tubes()
+	_refresh_texts()
+	_refresh_hud()
+
+
+func _rebuild_tube_nodes() -> void:
+	for child in _board_host.get_children():
+		if child is TubeNode:
+			child.queue_free()
+	_tube_nodes.clear()
+	if board == null:
+		return
+	for i in board.tubes.size():
+		var node: TubeNode = _make_tube_node(i)
+		_tube_nodes.append(node)
+		_sync_node(node, i)
+	if _placeholder_label != null:
+		_placeholder_label.visible = false
+
+
+func _make_tube_node(i: int) -> TubeNode:
+	var t: TubeState = board.tubes[i] as TubeState
+	var node: TubeNode = TubeNode.new()
+	_board_host.add_child(node)
+	node.setup(t.id, i, board.capacity, skin)
+	node.tapped.connect(Callable(self, "_on_tube_tapped"))
+	return node
+
+
+func _sync_node(node: TubeNode, i: int) -> void:
+	if board == null or i < 0 or i >= board.tubes.size():
+		return
+	node.skin = skin
+	node.refresh_from_state(board.tubes[i] as TubeState, _locked_for(i))
+	node.set_selected(i == selected)
+
+
+func _locked_for(i: int) -> bool:
+	if board == null or i < 0 or i >= board.tubes.size():
+		return false
+	var t: TubeState = board.tubes[i] as TubeState
+	if t.lock.is_empty():
+		return false
+	return not PourRules.lock_satisfied(board.tubes, i)
+
+
+func _update_all_locks() -> void:
+	for i in _tube_nodes.size():
+		var node: TubeNode = _tube_nodes[i]
+		if is_instance_valid(node):
+			node.is_locked_now = _locked_for(i)
+			node.queue_redraw()
+
+
+func _refresh_tube(i: int) -> void:
+	var node: TubeNode = _tube_node_at(i)
+	if node != null:
+		_sync_node(node, i)
+
+
+func _refresh_all_tubes() -> void:
+	for i in _tube_nodes.size():
+		_refresh_tube(i)
+
+
+func _tube_node_at(i: int) -> TubeNode:
+	if i < 0 or i >= _tube_nodes.size():
+		return null
+	var node: TubeNode = _tube_nodes[i]
+	return node if is_instance_valid(node) else null
+
+
+func _layout_tubes() -> void:
+	if _board_host == null or _tube_nodes.is_empty():
+		return
+	var area: Vector2 = _board_host.size
+	if area.x < 10.0 or area.y < 10.0:
+		return
+	var n: int = _tube_nodes.size()
+	var per_row: int = 4 if n > 4 else maxi(1, n)
+	var rows: int = int(ceil(float(n) / float(per_row)))
+	var tube_w: float = minf(150.0, (area.x - 40.0 * float(per_row + 1)) / float(per_row))
+	tube_w = clampf(tube_w, 64.0, 150.0)
+	var tube_h: float = clampf((area.y - 30.0 * float(rows + 1)) / float(rows), 150.0, 360.0)
+	var gap_x: float = 28.0
+	var gap_y: float = 24.0
+	var grid_h: float = float(rows) * tube_h + float(rows - 1) * gap_y
+	var start_y: float = maxf(0.0, (area.y - grid_h) * 0.5)
+	for i in n:
+		var node: TubeNode = _tube_nodes[i]
+		if not is_instance_valid(node):
+			continue
+		var col: int = i % per_row
+		var row: int = i / per_row
+		var row_n: int = per_row if row < rows - 1 else n - (rows - 1) * per_row
+		var row_w: float = float(row_n) * tube_w + float(row_n - 1) * gap_x
+		var row_x: float = maxf(0.0, (area.x - row_w) * 0.5)
+		node.position = Vector2(row_x + float(col) * (tube_w + gap_x), start_y + float(row) * (tube_h + gap_y))
+		node.size = Vector2(tube_w, tube_h)
+		node.custom_minimum_size = Vector2(tube_w, tube_h)
+
+
+# ---------------------------------------------------------------- input / pour
+
+func _on_tube_tapped(i: int) -> void:
+	if busy or _paused_flag or win_handled or board == null or board.failed:
+		return
+	if i < 0 or i >= board.tubes.size():
+		return
+	_haptic(10)
+	if selected == -1:
+		var t: TubeState = board.tubes[i] as TubeState
+		if t.is_empty():
+			_toast(_loc("toast_empty_tube"))
+			AudioManager.play_error()
+			return
+		if not PourRules.can_use_as_source(board.tubes, i):
+			_toast(_loc("reason_" + _source_block_reason(i)))
+			_shake_tube(i)
+			AudioManager.play_error()
+			return
+		selected = i
+		_sync_selection_visuals()
+		AudioManager.play_click()
+	elif selected == i:
+		selected = -1
+		_sync_selection_visuals()
+		AudioManager.play_click()
+	else:
+		_attempt_pour(selected, i)
+
+
+func _source_block_reason(i: int) -> String:
+	var t: TubeState = board.tubes[i] as TubeState
+	if not t.lock.is_empty() and not PourRules.lock_satisfied(board.tubes, i):
+		return "source_locked"
+	return "color_mismatch"
+
+
+func _attempt_pour(src: int, dest: int) -> void:
+	if busy or board == null or board.failed:
+		return
+	busy = true
+	var gen: int = _level_gen
+	var res: Dictionary = board.pour(src, dest)
+	if not bool(res.get("ok", false)):
+		var reason: String = str(res.get("reason", "color_mismatch"))
+		_shake_tube(dest)
+		AudioManager.play_error()
+		_toast(_loc_or("reason_" + reason, _loc("reason_overflow")))
+		selected = -1
+		_sync_selection_visuals()
+		busy = false
+		return
+	var amount: int = int(res.get("amount", 0))
+	var overflow_flag: bool = bool(res.get("overflow", false))
+	var failed_flag: bool = bool(res.get("failed", false)) or board.failed
+	SaveManager.record_pour()
+	EventBus.track("pour_executed", {
+		"src": src, "dest": dest, "amount": amount, "overflow": overflow_flag
+	})
+	var color_id: String = ""
+	if dest >= 0 and dest < board.tubes.size():
+		color_id = (board.tubes[dest] as TubeState).top_color()
+	if color_id.is_empty() and src >= 0 and src < board.tubes.size():
+		color_id = (board.tubes[src] as TubeState).top_color()
+
+	var src_node: TubeNode = _tube_node_at(src)
+	var dest_node: TubeNode = _tube_node_at(dest)
+	var dest_top_local: Vector2 = Vector2.ZERO
+	if src_node != null and dest_node != null and not color_id.is_empty():
+		var left: Array[String] = []
+		left.append_array(src_node.display_layers)
+		for k in mini(amount, left.size()):
+			left.remove_at(left.size() - 1)
+		src_node.set_display(left)
+		src_node.set_selected(false)
+		dest_node.set_selected(false)
+		var dir: float = signf(
+			dest_node.get_global_rect().get_center().x - src_node.get_global_rect().get_center().x
+		)
+		src_node.set_tilt(dir)
+		if _stream != null:
+			_stream.skin = skin
+			var from_global: Vector2 = _top_global(src_node)
+			var to_global: Vector2 = _top_global(dest_node)
+			dest_top_local = _global_to_local(to_global)
+			_stream.play(
+				_global_to_stream_local(from_global),
+				_global_to_stream_local(to_global),
+				color_id,
+				_reduced()
+			)
+			AudioManager.play_pour(amount, color_id)
+			await _stream.stream_finished
+			if gen != _level_gen:
+				return
+	elif overflow_flag and dest_node != null:
+		dest_top_local = _global_to_local(_top_global(dest_node))
+
+	selected = -1
+	_refresh_tube(src)
+	_refresh_tube(dest)
+	_update_all_locks()
+	if dest_node != null and is_instance_valid(dest_node):
+		dest_node.bounce()
+	if overflow_flag:
+		DropParticle.burst(self, dest_top_local, Color(1.0, 0.45, 0.15), 12)
+		AudioManager.play_pop()
+	elif dest >= 0 and dest < board.tubes.size():
+		var dtube: TubeState = board.tubes[dest] as TubeState
+		if dtube.is_pure() and dtube.size() == board.capacity:
+			DropParticle.burst(self, dest_top_local, PourColorPalette.color_of(color_id, skin), 8)
+	_haptic(18)
+	if src_node != null and is_instance_valid(src_node):
+		src_node.set_tilt(0.0)
+	selected = -1
+	_sync_selection_visuals()
+	busy = false
+	_refresh_hud()
+	if failed_flag or board.failed:
+		AudioManager.play_fail()
+		SaveManager.record_fail()
+		EventBus.track("spill_triggered", {"level": current_level_id, "tube": dest})
+		_show_fail(str(res.get("reason", "overflow")))
+	elif board.is_won() and not win_handled:
+		_on_win()
+
+
+func _top_global(node: TubeNode) -> Vector2:
+	var r: Rect2 = node.get_global_rect()
+	return r.position + Vector2(r.size.x * 0.5, 14.0)
+
+
+func _global_to_local(global_pos: Vector2) -> Vector2:
+	return get_global_transform().affine_inverse() * global_pos
+
+
+func _global_to_stream_local(global_pos: Vector2) -> Vector2:
+	if _stream == null:
+		return _global_to_local(global_pos)
+	return _stream.get_global_transform().affine_inverse() * global_pos
+
+
+func _sync_selection_visuals() -> void:
+	for i in _tube_nodes.size():
+		var node: TubeNode = _tube_nodes[i]
+		if is_instance_valid(node):
+			node.set_selected(i == selected)
+
+
+func _shake_tube(i: int) -> void:
+	var node: TubeNode = _tube_node_at(i)
+	if node != null:
+		node.shake()
+
+
+# ---------------------------------------------------------------- win / fail
+
+func _on_win() -> void:
+	win_handled = true
+	var gen: int = _level_gen
+	var reward: int = 50 + current_level_id * 10
+	_last_reward = reward
+	var sculpt_id: String = ""
+	var add: float = 0.0
+	var st: Variant = level_data.get("sculpt_target", {})
+	if st is Dictionary:
+		var std: Dictionary = st as Dictionary
+		sculpt_id = str(std.get("id", ""))
+		add = float(std.get("add_progress", 0.0))
+	_last_sculpt_id = sculpt_id
+	var result: Dictionary = SaveManager.mark_level_completed(current_level_id, sculpt_id, add)
+	_last_progress = float(result.get("progress", 0.0))
+	SaveManager.add_coins(reward)
+	_double_granted = false
+	AudioManager.play_win()
+	EventBus.track("level_win", {"level": current_level_id, "reward": reward})
+	level_completed.emit(current_level_id)
+
+	for i in board.tubes.size():
+		var t: TubeState = board.tubes[i] as TubeState
+		if t.is_pure() and not t.top_color().is_empty():
+			var node: TubeNode = _tube_node_at(i)
+			if node != null:
+				DropParticle.burst(
+					self,
+					_global_to_local(_top_global(node)),
+					PourColorPalette.color_of(t.top_color(), skin),
+					9
+				)
+	if _board_host != null:
+		var center: Vector2 = _global_to_local(_board_host.get_global_rect().get_center())
+		DropParticle.burst(self, center, PourColorPalette.color_of("berry", skin), 14)
+
+	_clear_preview()
+	_preview = SculptPreview.new()
+	_preview.custom_minimum_size = Vector2(260.0, 260.0)
+	_preview.set_skin(skin)
+	_preview_host.add_child(_preview)
+	_preview_host.visible = true
+	_preview.set_sculpt(sculpt_id, _last_progress)
+	_preview.burst()
+	_preview.set_fake_rotation(true)
+	await get_tree().create_timer(0.9).timeout
+	if gen != _level_gen:
+		return
+	_clear_preview()
+	_show_win(reward, sculpt_id, _last_progress)
+	_refresh_hud()
+
+
+func _clear_preview() -> void:
+	if _preview_host != null:
+		for child in _preview_host.get_children():
+			child.queue_free()
+		_preview_host.visible = false
+	_preview = null
+
+
+func _show_win(reward: int, sculpt_id: String, progress: float) -> void:
+	_hide_fail()
+	_last_reward = reward
+	_last_sculpt_id = sculpt_id
+	_last_progress = progress
+	_double_granted = false
+	if _ensure_win_modal():
+		if _win_modal.has_method("setup"):
+			_win_modal.call("setup", reward, sculpt_id, progress)
+		if _win_modal.has_method("set_reward_amount"):
+			_win_modal.call("set_reward_amount", reward)
+		if _win_modal.has_method("set_double_enabled"):
+			_win_modal.call("set_double_enabled", true)
+		if _win_modal.has_method("show_modal"):
+			_win_modal.call("show_modal")
+		_win_modal.visible = true
+		_refresh_hud()
+		return
+	_show_win_fallback(reward, sculpt_id, progress)
+
+
+func _show_fail(reason_key: String) -> void:
+	_hide_win()
+	_last_fail_reason = reason_key
+	if _ensure_fail_modal():
+		if _fail_modal.has_method("setup"):
+			_fail_modal.call("setup", reason_key)
+		if _fail_modal.has_method("set_second_chance_free"):
+			_fail_modal.call("set_second_chance_free", bool(SaveManager.has_no_ads()))
+		if _fail_modal.has_method("show_modal"):
+			_fail_modal.call("show_modal")
+		_fail_modal.visible = true
+		return
+	_show_fail_fallback(reason_key)
+
+
+func _on_second_chance() -> void:
+	if board == null or _nav_busy:
+		return
+	var gen: int = _level_gen
+	_hide_fail()
+	var granted: bool = await _rewarded_or_free("second_chance")
+	if gen != _level_gen:
+		return
+	if granted and board.second_chance():
+		selected = -1
+		_refresh_all_tubes()
+		_sync_selection_visuals()
+		_update_all_locks()
+		_toast(_loc("second_chance_done"))
+		AudioManager.play_pop()
+		EventBus.track("booster_used", {"kind": "second_chance"})
+		busy = false
+	else:
+		_show_fail(_last_fail_reason)
+	_refresh_hud()
+
+
+func _on_win_double_pressed() -> void:
+	if _double_granted or _double_busy:
+		return
+	_double_busy = true
+	var granted: bool = await _rewarded_or_free("win_double")
+	_double_busy = false
+	if not granted:
+		return
+	_double_granted = true
+	SaveManager.add_coins(_last_reward)
+	AudioManager.play_coin()
+	EventBus.track("booster_used", {"kind": "win_double"})
+	if _win_modal != null and is_instance_valid(_win_modal) and _win_modal.has_method("set_reward_amount"):
+		_win_modal.call("set_reward_amount", _last_reward * 2)
+	if _win_modal != null and is_instance_valid(_win_modal) and _win_modal.has_method("set_double_enabled"):
+		_win_modal.call("set_double_enabled", false)
+	if _fallback_win_reward != null:
+		_fallback_win_reward.text = "+%d %s" % [_last_reward * 2, _loc("coins")]
+	if _fallback_win_double_btn != null:
+		_fallback_win_double_btn.disabled = true
+	_refresh_hud()
+
+
+func _on_win_next_pressed() -> void:
+	if _nav_busy:
+		return
+	_nav_busy = true
+	_hide_win()
+	AdsManager.record_level_finished()
+	var _ignored: bool = await AdsManager.maybe_show_interstitial()
+	_nav_busy = false
+	var next_data: Dictionary = LevelLoader.load_level(current_level_id + 1)
+	if not next_data.is_empty():
+		start_level(current_level_id + 1)
+	else:
+		exit_requested.emit()
+
+
+func _on_win_menu_pressed() -> void:
+	_finish_to_menu()
+
+
+func _on_fail_retry_pressed() -> void:
+	_hide_fail()
+	if current_level_id > 0:
+		start_level(current_level_id)
+
+
+func _on_fail_menu_pressed() -> void:
+	_finish_to_menu()
+
+
+func _finish_to_menu() -> void:
+	if _nav_busy:
+		return
+	_nav_busy = true
+	_hide_modals()
+	_hide_pause()
+	AdsManager.record_level_finished()
+	var _ignored: bool = await AdsManager.maybe_show_interstitial()
+	_nav_busy = false
+	exit_requested.emit()
+
+
+func _rewarded_or_free(placement: String) -> bool:
+	if bool(SaveManager.has_no_ads()):
+		return true
+	var ok: bool = await AdsManager.show_rewarded(placement)
+	return ok
+
+
+# ---------------------------------------------------------------- modals
+
+func _ensure_win_modal() -> bool:
+	if _win_modal != null and is_instance_valid(_win_modal):
+		return true
+	if not ResourceLoader.exists(WIN_SCENE):
+		return false
+	var packed: PackedScene = load(WIN_SCENE) as PackedScene
+	if packed == null:
+		return false
+	var inst: Node = packed.instantiate()
+	if inst == null:
+		return false
+	_win_modal = inst as Control
+	if _win_modal == null:
+		inst.queue_free()
+		return false
+	_modal_host.add_child(_win_modal)
+	_win_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_win_modal.visible = false
+	_connect_modal_signal(_win_modal, "next_pressed", "_on_win_next_pressed")
+	_connect_modal_signal(_win_modal, "menu_pressed", "_on_win_menu_pressed")
+	_connect_modal_signal(_win_modal, "double_pressed", "_on_win_double_pressed")
+	return true
+
+
+func _ensure_fail_modal() -> bool:
+	if _fail_modal != null and is_instance_valid(_fail_modal):
+		return true
+	if not ResourceLoader.exists(FAIL_SCENE):
+		return false
+	var packed: PackedScene = load(FAIL_SCENE) as PackedScene
+	if packed == null:
+		return false
+	var inst: Node = packed.instantiate()
+	if inst == null:
+		return false
+	_fail_modal = inst as Control
+	if _fail_modal == null:
+		inst.queue_free()
+		return false
+	_modal_host.add_child(_fail_modal)
+	_fail_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fail_modal.visible = false
+	_connect_modal_signal(_fail_modal, "second_chance_pressed", "_on_second_chance")
+	_connect_modal_signal(_fail_modal, "retry_pressed", "_on_fail_retry_pressed")
+	_connect_modal_signal(_fail_modal, "menu_pressed", "_on_fail_menu_pressed")
+	return true
+
+
+func _connect_modal_signal(target: Object, sig_name: String, method: String) -> void:
+	if not target.has_signal(sig_name):
+		return
+	var cb: Callable = Callable(self, method)
+	if not target.is_connected(sig_name, cb):
+		target.connect(sig_name, cb)
+
+
+func _hide_win() -> void:
+	if _win_modal != null and is_instance_valid(_win_modal):
+		if _win_modal.has_method("hide_modal"):
+			_win_modal.call("hide_modal")
+		_win_modal.visible = false
+	if _fallback_win != null and is_instance_valid(_fallback_win):
+		_fallback_win.visible = false
+
+
+func _hide_fail() -> void:
+	if _fail_modal != null and is_instance_valid(_fail_modal):
+		if _fail_modal.has_method("hide_modal"):
+			_fail_modal.call("hide_modal")
+		_fail_modal.visible = false
+	if _fallback_fail != null and is_instance_valid(_fallback_fail):
+		_fallback_fail.visible = false
+
+
+func _hide_modals() -> void:
+	_hide_win()
+	_hide_fail()
+
+
+func _build_fallback_win() -> void:
+	if _fallback_win != null and is_instance_valid(_fallback_win):
+		return
+	var parts: Dictionary = _make_center_panel()
+	_fallback_win = parts["root"] as CenterContainer
+	var vbox: VBoxContainer = parts["vbox"] as VBoxContainer
+	_modal_host.add_child(_fallback_win)
+	var title: Label = UITheme.title_label(_loc_or("level_complete", "Level Complete!"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	_fallback_win_reward = UITheme.label("", 18, Color(0.25, 0.27, 0.35))
+	_fallback_win_reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_fallback_win_reward)
+	_fallback_win_progress = UITheme.label("", 16, Color(0.45, 0.47, 0.55))
+	_fallback_win_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_fallback_win_progress)
+	_fallback_win_double_btn = UITheme.secondary_button(_loc_or("double_reward", "Double Reward ▶"))
+	_fallback_win_double_btn.pressed.connect(Callable(self, "_on_win_double_pressed"))
+	vbox.add_child(_fallback_win_double_btn)
+	var next_btn: Button = UITheme.primary_button(_loc_or("next", "Next ▶"))
+	next_btn.pressed.connect(Callable(self, "_on_win_next_pressed"))
+	vbox.add_child(next_btn)
+	var menu_btn: Button = UITheme.secondary_button(_loc_or("menu", "Menu"))
+	menu_btn.pressed.connect(Callable(self, "_on_win_menu_pressed"))
+	vbox.add_child(menu_btn)
+
+
+func _show_win_fallback(reward: int, sculpt_id: String, progress: float) -> void:
+	_build_fallback_win()
+	_fallback_win_reward.text = "+%d %s" % [reward, _loc("coins")]
+	_fallback_win_progress.text = _loc("sculpt_progress") % int(roundf(progress * 100.0))
+	_fallback_win_double_btn.disabled = false
+	_fallback_win.visible = true
+	_refresh_hud()
+
+
+func _build_fallback_fail() -> void:
+	if _fallback_fail != null and is_instance_valid(_fallback_fail):
+		return
+	var parts: Dictionary = _make_center_panel()
+	_fallback_fail = parts["root"] as CenterContainer
+	var vbox: VBoxContainer = parts["vbox"] as VBoxContainer
+	_modal_host.add_child(_fallback_fail)
+	var title: Label = UITheme.title_label(_loc_or("level_failed", "Out of Space!"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	_fallback_fail_reason = UITheme.label("", 16, Color(0.45, 0.30, 0.30))
+	_fallback_fail_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_fallback_fail_reason)
+	_fallback_second_btn = UITheme.primary_button(_loc_or("second_chance", "Second Chance"))
+	_fallback_second_btn.pressed.connect(Callable(self, "_on_second_chance"))
+	vbox.add_child(_fallback_second_btn)
+	var retry_btn: Button = UITheme.secondary_button(_loc_or("retry", "Retry"))
+	retry_btn.pressed.connect(Callable(self, "_on_fail_retry_pressed"))
+	vbox.add_child(retry_btn)
+	var menu_btn: Button = UITheme.secondary_button(_loc_or("menu", "Menu"))
+	menu_btn.pressed.connect(Callable(self, "_on_fail_menu_pressed"))
+	vbox.add_child(menu_btn)
+
+
+func _show_fail_fallback(reason_key: String) -> void:
+	_build_fallback_fail()
+	var key: String = reason_key if reason_key.begins_with("reason_") else "reason_" + reason_key
+	_fallback_fail_reason.text = _loc(key)
+	var free: bool = bool(SaveManager.has_no_ads())
+	var base: String = _loc_or("second_chance", "Second Chance")
+	_fallback_second_btn.text = base if free else base + " ▶"
+	_fallback_fail.visible = true
+
+
+# ---------------------------------------------------------------- boosters
+
+func _on_undo_pressed() -> void:
+	if busy or _paused_flag or board == null or board.failed:
+		return
+	if not board.can_undo():
+		_toast(_loc("toast_nothing_undo"))
+		AudioManager.play_error()
+		return
+	if int(charges.get("undo", 0)) <= 0:
+		var granted: bool = await _rewarded_or_free("undo")
+		if not granted:
+			_toast(_loc_or("toast_reward_failed", "Reward unavailable"))
+			AudioManager.play_error()
+			return
+		charges["undo"] = int(charges.get("undo", 0)) + 1
+	if _do_undo():
+		charges["undo"] = int(charges.get("undo", 0)) - 1
+		_refresh_texts()
+	else:
+		_toast(_loc("toast_nothing_undo"))
+		AudioManager.play_error()
+	_refresh_hud()
+
+
+func _do_undo() -> bool:
+	if busy or board == null:
+		return false
+	busy = true
+	var ok: bool = board.undo()
+	busy = false
+	if not ok:
+		return false
+	selected = -1
+	temp_tubes_used = clampi(board.tubes.size() - _initial_tube_count, 0, 1)
+	if _tube_nodes.size() != board.tubes.size():
+		_rebuild_tube_nodes()
+	else:
+		_refresh_all_tubes()
+		_sync_selection_visuals()
+	_update_all_locks()
+	AudioManager.play_pop()
+	EventBus.track("booster_used", {"kind": "undo"})
+	_haptic(12)
+	_refresh_hud()
+	return true
+
+
+func _on_tube_booster_pressed() -> void:
+	if busy or _paused_flag or board == null or board.failed:
+		return
+	if temp_tubes_used >= 1:
+		_toast(_loc_or("toast_tube_full", "Tube already added"))
+		AudioManager.play_error()
+		return
+	if int(charges.get("tube", 0)) <= 0:
+		var granted: bool = await _rewarded_or_free("extra_tube")
+		if not granted:
+			_toast(_loc_or("toast_reward_failed", "Reward unavailable"))
+			AudioManager.play_error()
+			return
+		charges["tube"] = int(charges.get("tube", 0)) + 1
+	charges["tube"] = int(charges.get("tube", 0)) - 1
+	if not _apply_extra_tube():
+		charges["tube"] = int(charges.get("tube", 0)) + 1
+	_refresh_texts()
+	_refresh_hud()
+
+
+func _apply_extra_tube() -> bool:
+	if board == null:
+		return false
+	var idx: int = int(board.add_temp_tube())
+	if idx < 0:
+		_toast(_loc_or("toast_tube_full", "Tube already added"))
+		return false
+	temp_tubes_used += 1
+	if idx == _tube_nodes.size():
+		var node: TubeNode = _make_tube_node(idx)
+		_tube_nodes.append(node)
+		_sync_node(node, idx)
+	else:
+		_rebuild_tube_nodes()
+	_layout_tubes()
+	AudioManager.play_pop()
+	EventBus.track("booster_used", {"kind": "extra_tube"})
+	_haptic(12)
+	return true
+
+
+func _on_clean_pressed() -> void:
+	if busy or _paused_flag or board == null or board.failed:
+		return
+	var target: int = -1
+	if selected >= 0 and selected < board.tubes.size():
+		if (board.tubes[selected] as TubeState).size() > board.capacity:
+			target = selected
+	if target == -1:
+		for i in board.tubes.size():
+			if (board.tubes[i] as TubeState).size() > board.capacity:
+				target = i
+				break
+	if target == -1:
+		_toast(_loc("toast_no_spill"))
+		AudioManager.play_error()
+		return
+	if int(charges.get("clean", 0)) <= 0:
+		var granted: bool = await _rewarded_or_free("clean_spill")
+		if not granted:
+			_toast(_loc_or("toast_reward_failed", "Reward unavailable"))
+			AudioManager.play_error()
+			return
+		charges["clean"] = int(charges.get("clean", 0)) + 1
+	charges["clean"] = int(charges.get("clean", 0)) - 1
+	if not board.clear_spill(target):
+		charges["clean"] = int(charges.get("clean", 0)) + 1
+		_toast(_loc("toast_no_spill"))
+		AudioManager.play_error()
+		_refresh_texts()
+		_refresh_hud()
+		return
+	_refresh_tube(target)
+	var node: TubeNode = _tube_node_at(target)
+	if node != null:
+		var col_id: String = (board.tubes[target] as TubeState).top_color()
+		var col: Color = Color(1.0, 0.45, 0.15)
+		if not col_id.is_empty():
+			col = PourColorPalette.color_of(col_id, skin)
+		DropParticle.burst(self, _global_to_local(_top_global(node)), col, 10)
+	selected = -1
+	_sync_selection_visuals()
+	_update_all_locks()
+	AudioManager.play_pop()
+	EventBus.track("booster_used", {"kind": "clean_spill"})
+	_haptic(12)
+	_refresh_texts()
+	_refresh_hud()
+
+
+# ---------------------------------------------------------------- pause
+
+func _show_pause() -> void:
+	if _paused_flag:
+		return
+	_paused_flag = true
+	if _pause_overlay != null:
+		_pause_overlay.visible = true
+	AudioManager.play_click()
+
+
+func _hide_pause() -> void:
+	_paused_flag = false
+	if _pause_overlay != null:
+		_pause_overlay.visible = false
+
+
+func _on_pause_restart() -> void:
+	_hide_pause()
+	if current_level_id > 0:
+		start_level(current_level_id)
+
+
+func _on_pause_menu() -> void:
+	_hide_pause()
+	exit_requested.emit()
+
+
+# ---------------------------------------------------------------- HUD / text
+
+func _refresh_hud() -> void:
+	if _coins_label != null:
+		_coins_label.text = "● %d" % int(SaveManager.coins())
+	var sculpt_id: String = _current_sculpt_id()
+	var prog: float = 0.0
+	if not sculpt_id.is_empty():
+		prog = float(SaveManager.sculpt_progress(sculpt_id))
+	if _sculpt_bar != null:
+		_sculpt_bar.value = prog * 100.0
+	if _sculpt_label != null:
+		_sculpt_label.text = "%d%%" % int(roundf(prog * 100.0))
+	_refresh_booster_texts()
+
+
+func _current_sculpt_id() -> String:
+	var st: Variant = level_data.get("sculpt_target", {})
+	if st is Dictionary:
+		var std: Dictionary = st as Dictionary
+		var sid: String = str(std.get("id", ""))
+		if not sid.is_empty():
+			return sid
+	return str(SaveManager.current_sculpt_id())
+
+
+func _refresh_texts() -> void:
+	if _level_label != null:
+		if current_level_id > 0:
+			_level_label.text = _loc("level") + " " + str(current_level_id)
+		else:
+			_level_label.text = "Color Pour"
+	if _placeholder_label != null:
+		_placeholder_label.text = "Color Pour"
+	if _pause_btn != null:
+		_pause_btn.tooltip_text = _loc_or("menu", "Menu")
+	if _resume_btn != null:
+		_resume_btn.text = _loc_or("resume", "Resume")
+	if _restart_btn != null:
+		_restart_btn.text = _loc_or("restart", "Restart")
+	if _pause_menu_btn != null:
+		_pause_menu_btn.text = _loc_or("menu", "Menu")
+	_refresh_booster_texts()
+
+
+func _refresh_booster_texts() -> void:
+	if _undo_btn != null:
+		_undo_btn.text = _charge_text(_loc_or("undo", "Undo"), int(charges.get("undo", 0)))
+	if _tube_btn != null:
+		_tube_btn.text = _charge_text(_loc_or("add_tube", "+ Tube"), int(charges.get("tube", 0)))
+	if _clean_btn != null:
+		_clean_btn.text = _charge_text(_loc_or("clean", "Clean"), int(charges.get("clean", 0)))
+	if not _booster_buttons.is_empty():
+		_booster_buttons["undo"] = _undo_btn
+		_booster_buttons["tube"] = _tube_btn
+		_booster_buttons["clean"] = _clean_btn
+
+
+func _charge_text(base: String, count: int) -> String:
+	if count > 0:
+		return "%s ·%d" % [base, count]
+	return base + " ▶"
+
+
+func _toast(msg: String) -> void:
+	if _toast_label == null:
+		return
+	_toast_label.text = msg
+	_toast_label.modulate.a = 1.0
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(1.6)
+	_toast_tween.tween_property(_toast_label, "modulate:a", 0.0, 0.5)
+
+
+# ---------------------------------------------------------------- autoload events
+
+func _on_language_changed(_lang: Variant = null) -> void:
+	_refresh_texts()
+	_refresh_hud()
+
+
+func _on_save_changed(_arg: Variant = null) -> void:
+	_refresh_hud()
+
+
+func _on_settings_changed(_arg: Variant = null) -> void:
+	skin = str(SaveManager.get_setting("skin", "default"))
+	for node in _tube_nodes:
+		if is_instance_valid(node):
+			node.skin = skin
+	_refresh_all_tubes()
+	_refresh_hud()
+
+
+# ---------------------------------------------------------------- helpers
+
+func _loc(key: String) -> String:
+	return str(LocalizationManager.t(key))
+
+
+func _loc_or(key: String, fallback: String) -> String:
+	var v: String = str(LocalizationManager.t(key))
+	if v == key or v.is_empty():
+		return fallback
+	return v
+
+
+func _haptic(ms: int) -> void:
+	if bool(SaveManager.get_setting("haptics", true)):
+		Input.vibrate_handheld(ms)
+
+
+func _reduced() -> bool:
+	return bool(SaveManager.get_setting("reduced_motion", false))

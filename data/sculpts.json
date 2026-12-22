@@ -1,0 +1,80 @@
+{
+  "sculpts": [
+    {
+      "id": "mug_01",
+      "name_key": "sculpt_mug",
+      "progress_per_level": 0.25,
+      "pattern": [
+        "............",
+        ".MMMMMMM....",
+        ".MBBBBBM....",
+        ".MMMMMMMMM..",
+        ".MWMMMMM..M.",
+        ".MMMMMMM..M.",
+        ".MMMMMMM..M.",
+        ".MMMMMMM.MM.",
+        ".MMMMMMM....",
+        ".MMMMMMM....",
+        "..MMMMM.....",
+        "............"
+      ]
+    },
+    {
+      "id": "rocket_01",
+      "name_key": "sculpt_rocket",
+      "progress_per_level": 0.25,
+      "pattern": [
+        ".....MM.....",
+        "....MWWM....",
+        "...MWWWWM...",
+        "...MWCCWM...",
+        "...MWWWWM...",
+        "...MWWWWM...",
+        "...MWWWWM...",
+        ".MMWWWWWWMM.",
+        "MM.WWWWWW.MM",
+        "....WWWW....",
+        ".....OO.....",
+        "......O....."
+      ]
+    },
+    {
+      "id": "flower_01",
+      "name_key": "sculpt_flower",
+      "progress_per_level": 0.25,
+      "pattern": [
+        "....M..M....",
+        "...MMMMMM...",
+        "..MMSSSSMM..",
+        "..MMSSSSMM..",
+        "..MMMMMMMM..",
+        ".....G......",
+        "....GG......",
+        "...GGG......",
+        ".....GGGGG..",
+        "...BBBBBB...",
+        "...BMMMMB...",
+        "....BBBB...."
+      ]
+    },
+    {
+      "id": "cat_01",
+      "name_key": "sculpt_cat",
+      "progress_per_level": 0.25,
+      "pattern": [
+        "..O......O..",
+        ".OOO....OOO.",
+        ".OOOOOOOOOO.",
+        "..OOOOOOOO..",
+        "..OmmOOmmO..",
+        "..OOKOOKOO..",
+        "..OOOOOOOO..",
+        "..OOOMMOOO..",
+        "..OOOKKOOO..",
+        "...OOOOOO...",
+        "....OOOO....",
+        "............"
+      ]
+    }
+  ]
+}

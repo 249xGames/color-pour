@@ -1,0 +1,28 @@
+# Godot generated
+.godot/
+.import/
+
+# Export output
+export/
+build/
+*.aab
+*.apk
+*.pck
+
+# Signing keys (never commit)
+*.keystore
+*.jks
+debug.keystore
+
+# Android gradle export template (generated on export if needed)
+android/
+
+# Temp files (runtime save.tmp is a temp file; real saves live elsewhere)
+*.tmp
+
+# Editor / OS
+.vscode/
+.DS_Store
+
+# Note: *.import files (e.g. icon.svg.import) are normally tracked and
+# intentionally NOT ignored here.
