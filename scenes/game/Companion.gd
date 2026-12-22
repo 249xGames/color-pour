@@ -26,6 +26,7 @@ var _bubble_tween: Tween = null
 var _bubble_panel: PanelContainer = null
 var _bubble_label: Label = null
 var _reduced_cached: bool = false
+var _mood_textures: Dictionary = {}
 
 
 func _init() -> void:
@@ -127,49 +128,53 @@ func _draw() -> void:
 		var ang: float = TAU * float(i) / 24.0
 		shadow_pts.append(shadow_center + Vector2(cos(ang) * 30.0 * shadow_scale, sin(ang) * 8.0 * shadow_scale))
 	draw_colored_polygon(shadow_pts, Color(0.0, 0.0, 0.0, 0.16))
-	# Teardrop body: round base plus triangular tip.
-	var body_col: Color = PourColorPalette.color_of("sky", skin).lightened(0.08)
-	var tip: PackedVector2Array = PackedVector2Array([Vector2(cx - 14.0, cy - 14.0), Vector2(cx + 14.0, cy - 14.0), Vector2(cx, cy - 52.0)])
-	draw_colored_polygon(tip, body_col)
-	draw_circle(Vector2(cx, cy), 28.0, body_col)
-	draw_circle(Vector2(cx, cy + 10.0), 17.0, Color(1.0, 1.0, 1.0, 0.30))
-	draw_circle(Vector2(cx - 11.0, cy - 12.0), 6.0, Color(1.0, 1.0, 1.0, 0.45))
-	draw_circle(Vector2(cx - 6.0, cy - 6.0), 3.0, Color(1.0, 1.0, 1.0, 0.30))
-	var is_happy: bool = _mood == "pour" or _mood == "burst" or _mood == "win"
-	var is_worried: bool = _mood == "spill"
-	var cheek_alpha: float = 0.30
-	if is_worried:
-		cheek_alpha = 0.15
-	elif is_happy:
-		cheek_alpha = 0.55
-	var cheek_col: Color = Color(1.0, 0.45, 0.6, cheek_alpha)
-	draw_circle(Vector2(cx - 17.0, cy + 6.0), 6.0, cheek_col)
-	draw_circle(Vector2(cx + 17.0, cy + 6.0), 6.0, cheek_col)
-	# Eyes and brows by mood; blink lines replace dots in idle mood.
-	var eye_y: float = cy - 4.0
-	var blinking: bool = _is_blinking and _mood == "idle" and not reduced_now
-	if is_happy:
-		draw_arc(Vector2(cx - 11.0, eye_y), 6.0, PI, TAU, 16, DARK, 3.0, true)
-		draw_arc(Vector2(cx + 11.0, eye_y), 6.0, PI, TAU, 16, DARK, 3.0, true)
-	elif blinking:
-		draw_line(Vector2(cx - 15.0, eye_y), Vector2(cx - 7.0, eye_y), DARK, 2.5, true)
-		draw_line(Vector2(cx + 7.0, eye_y), Vector2(cx + 15.0, eye_y), DARK, 2.5, true)
+	var tex: Texture2D = _texture_for(_mood)
+	if tex != null:
+		draw_texture_rect(tex, Rect2(cx - 52.0, cy - 56.0, 104.0, 104.0), false)
 	else:
-		draw_circle(Vector2(cx - 11.0, eye_y), 3.4, DARK)
-		draw_circle(Vector2(cx + 11.0, eye_y), 3.4, DARK)
+		# Teardrop body: round base plus triangular tip.
+		var body_col: Color = PourColorPalette.color_of("sky", skin).lightened(0.08)
+		var tip: PackedVector2Array = PackedVector2Array([Vector2(cx - 14.0, cy - 14.0), Vector2(cx + 14.0, cy - 14.0), Vector2(cx, cy - 52.0)])
+		draw_colored_polygon(tip, body_col)
+		draw_circle(Vector2(cx, cy), 28.0, body_col)
+		draw_circle(Vector2(cx, cy + 10.0), 17.0, Color(1.0, 1.0, 1.0, 0.30))
+		draw_circle(Vector2(cx - 11.0, cy - 12.0), 6.0, Color(1.0, 1.0, 1.0, 0.45))
+		draw_circle(Vector2(cx - 6.0, cy - 6.0), 3.0, Color(1.0, 1.0, 1.0, 0.30))
+		var is_happy: bool = _mood == "pour" or _mood == "burst" or _mood == "win"
+		var is_worried: bool = _mood == "spill"
+		var cheek_alpha: float = 0.30
 		if is_worried:
-			draw_line(Vector2(cx - 16.0, cy - 13.0), Vector2(cx - 6.0, cy - 9.0), DARK, 2.5, true)
-			draw_line(Vector2(cx + 16.0, cy - 13.0), Vector2(cx + 6.0, cy - 9.0), DARK, 2.5, true)
-	# Mouth by mood.
-	match _mood:
-		"pour":
-			_draw_open_smile(Vector2(cx, cy + 4.0), 8.0)
-		"burst", "win":
-			_draw_open_smile(Vector2(cx, cy + 4.0), 10.0)
-		"spill":
-			draw_circle(Vector2(cx, cy + 10.0), 4.0, DARK)
-		_:
-			draw_arc(Vector2(cx, cy + 5.0), 7.0, 0.15 * PI, 0.85 * PI, 16, DARK, 2.6, true)
+			cheek_alpha = 0.15
+		elif is_happy:
+			cheek_alpha = 0.55
+		var cheek_col: Color = Color(1.0, 0.45, 0.6, cheek_alpha)
+		draw_circle(Vector2(cx - 17.0, cy + 6.0), 6.0, cheek_col)
+		draw_circle(Vector2(cx + 17.0, cy + 6.0), 6.0, cheek_col)
+		# Eyes and brows by mood; blink lines replace dots in idle mood.
+		var eye_y: float = cy - 4.0
+		var blinking: bool = _is_blinking and _mood == "idle" and not reduced_now
+		if is_happy:
+			draw_arc(Vector2(cx - 11.0, eye_y), 6.0, PI, TAU, 16, DARK, 3.0, true)
+			draw_arc(Vector2(cx + 11.0, eye_y), 6.0, PI, TAU, 16, DARK, 3.0, true)
+		elif blinking:
+			draw_line(Vector2(cx - 15.0, eye_y), Vector2(cx - 7.0, eye_y), DARK, 2.5, true)
+			draw_line(Vector2(cx + 7.0, eye_y), Vector2(cx + 15.0, eye_y), DARK, 2.5, true)
+		else:
+			draw_circle(Vector2(cx - 11.0, eye_y), 3.4, DARK)
+			draw_circle(Vector2(cx + 11.0, eye_y), 3.4, DARK)
+			if is_worried:
+				draw_line(Vector2(cx - 16.0, cy - 13.0), Vector2(cx - 6.0, cy - 9.0), DARK, 2.5, true)
+				draw_line(Vector2(cx + 16.0, cy - 13.0), Vector2(cx + 6.0, cy - 9.0), DARK, 2.5, true)
+		# Mouth by mood.
+		match _mood:
+			"pour":
+				_draw_open_smile(Vector2(cx, cy + 4.0), 8.0)
+			"burst", "win":
+				_draw_open_smile(Vector2(cx, cy + 4.0), 10.0)
+			"spill":
+				draw_circle(Vector2(cx, cy + 10.0), 4.0, DARK)
+			_:
+				draw_arc(Vector2(cx, cy + 5.0), 7.0, 0.15 * PI, 0.85 * PI, 16, DARK, 2.6, true)
 	# Twinkling sparkles on big reactions.
 	if (_mood == "burst" or _mood == "win") and not reduced_now:
 		for i in SPARKLE_OFFSETS.size():
@@ -177,6 +182,18 @@ func _draw() -> void:
 			var twinkle: float = 0.7 + 0.3 * sin(_time * 6.0 + float(i))
 			var star_col: Color = Color(1.0, 0.85, 0.3, 0.9) if i % 2 == 0 else Color(0.35, 0.65, 1.0, 0.9)
 			_draw_star(Vector2(cx, cy) + off, 7.0 * twinkle, star_col)
+
+
+func _texture_for(mood: String) -> Texture2D:
+	if _mood_textures.has(mood):
+		return _mood_textures[mood] as Texture2D
+	var tex: Texture2D = null
+	var file_mood: String = "excited" if mood == "burst" else mood
+	var path: String = "res://assets/companion/companion_%s.png" % file_mood
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
+	_mood_textures[mood] = tex
+	return tex
 
 
 func _draw_open_smile(center: Vector2, r: float) -> void:
