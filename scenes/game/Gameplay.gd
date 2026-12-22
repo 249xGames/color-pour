@@ -6,6 +6,8 @@ signal level_completed(level_id: int)
 
 const WIN_SCENE: String = "res://scenes/ui/win_modal.tscn"
 const FAIL_SCENE: String = "res://scenes/ui/fail_modal.tscn"
+## Hard cap for booster-added tubes: keeps the grid within 3 layout rows.
+const MAX_TUBES: int = 12
 
 var board: BoardState = null
 var level_data: Dictionary = {}
@@ -31,6 +33,7 @@ var _toast_tween: Tween = null
 
 var _level_label: Label = null
 var _coins_label: Label = null
+var _coins_pill: PanelContainer = null
 var _sculpt_bar: ProgressBar = null
 var _sculpt_label: Label = null
 var _toast_label: Label = null
@@ -94,7 +97,7 @@ func _build_ui() -> void:
 	vbox.add_child(top_bar)
 
 	_pause_btn = UITheme.small_button("☰")
-	_pause_btn.custom_minimum_size = Vector2(58.0, 52.0)
+	_pause_btn.custom_minimum_size = Vector2(56.0, 56.0)
 	_pause_btn.add_theme_font_size_override("font_size", 26)
 	_pause_btn.pressed.connect(Callable(self, "_show_pause"))
 	top_bar.add_child(_pause_btn)
@@ -105,26 +108,28 @@ func _build_ui() -> void:
 	_level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top_bar.add_child(_level_label)
 
-	var sculpt_box: HBoxContainer = HBoxContainer.new()
-	sculpt_box.add_theme_constant_override("separation", 4)
-	top_bar.add_child(sculpt_box)
+	_coins_pill = UITheme.coins_pill("● 0")
+	_coins_pill.custom_minimum_size = Vector2(118.0, 48.0)
+	top_bar.add_child(_coins_pill)
+
+	# Sculpt progress row below the top bar (keeps the top bar to 3 elements).
+	var sculpt_row: HBoxContainer = HBoxContainer.new()
+	sculpt_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(sculpt_row)
+	_sculpt_label = UITheme.label("0%", 16, Color(0.25, 0.27, 0.35))
+	_sculpt_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sculpt_row.add_child(_sculpt_label)
 	_sculpt_bar = ProgressBar.new()
 	_sculpt_bar.min_value = 0.0
 	_sculpt_bar.max_value = 100.0
 	_sculpt_bar.value = 0.0
 	_sculpt_bar.show_percentage = false
-	_sculpt_bar.custom_minimum_size = Vector2(100.0, 14.0)
+	_sculpt_bar.custom_minimum_size = Vector2(0.0, 12.0)
+	_sculpt_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sculpt_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sculpt_box.add_child(_sculpt_bar)
-	_sculpt_label = UITheme.label("0%", 16, Color(0.25, 0.27, 0.35))
-	_sculpt_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sculpt_box.add_child(_sculpt_label)
-
-	_coins_label = UITheme.label("● 0", 16, Color(0.85, 0.62, 0.10))
-	_coins_label.custom_minimum_size = Vector2(64.0, 0.0)
-	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coins_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top_bar.add_child(_coins_label)
+	_sculpt_bar.add_theme_stylebox_override("background", UITheme.flat_style(Color(0.82, 0.85, 0.91), 6))
+	_sculpt_bar.add_theme_stylebox_override("fill", UITheme.flat_style(PourColorPalette.color_of("berry"), 6))
+	sculpt_row.add_child(_sculpt_bar)
 
 	# Board host (never mirrored: Localization apply must skip it).
 	_board_host = Control.new()
@@ -149,18 +154,20 @@ func _build_ui() -> void:
 	_toast_label.modulate.a = 0.0
 	vbox.add_child(_toast_label)
 
-	# Booster bar.
+	# Booster bar: three equal-width chips (width stable as charges change).
 	var booster_bar: HBoxContainer = HBoxContainer.new()
-	booster_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	booster_bar.add_theme_constant_override("separation", 14)
+	booster_bar.add_theme_constant_override("separation", 12)
 	vbox.add_child(booster_bar)
-	_undo_btn = UITheme.secondary_button("Undo")
+	_undo_btn = UITheme.chip_button("Undo")
+	_undo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_undo_btn.pressed.connect(Callable(self, "_on_undo_pressed"))
 	booster_bar.add_child(_undo_btn)
-	_tube_btn = UITheme.secondary_button("+ Tube")
+	_tube_btn = UITheme.chip_button("+ Tube")
+	_tube_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tube_btn.pressed.connect(Callable(self, "_on_tube_booster_pressed"))
 	booster_bar.add_child(_tube_btn)
-	_clean_btn = UITheme.secondary_button("Clean")
+	_clean_btn = UITheme.chip_button("Clean")
+	_clean_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_clean_btn.pressed.connect(Callable(self, "_on_clean_pressed"))
 	booster_bar.add_child(_clean_btn)
 	_booster_buttons = {"undo": _undo_btn, "tube": _tube_btn, "clean": _clean_btn}
@@ -201,8 +208,8 @@ func _make_center_panel() -> Dictionary:
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.visible = false
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(300.0, 0.0)
-	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.99, 0.99, 1.0, 0.97), 18))
+	panel.custom_minimum_size = Vector2(500.0, 0.0)
+	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.99, 0.99, 1.0, 0.97), 24))
 	root.add_child(panel)
 	var margin: MarginContainer = MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 22)
@@ -231,7 +238,7 @@ func _build_pause_overlay() -> void:
 	_restart_btn = UITheme.secondary_button(_loc_or("restart", "Restart"))
 	_restart_btn.pressed.connect(Callable(self, "_on_pause_restart"))
 	vbox.add_child(_restart_btn)
-	_pause_menu_btn = UITheme.secondary_button(_loc_or("menu", "Menu"))
+	_pause_menu_btn = UITheme.ghost_button(_loc_or("menu", "Menu"))
 	_pause_menu_btn.pressed.connect(Callable(self, "_on_pause_menu"))
 	vbox.add_child(_pause_menu_btn)
 
@@ -442,14 +449,17 @@ func _layout_tubes() -> void:
 		var node: TubeNode = _tube_nodes[i]
 		if not is_instance_valid(node):
 			continue
+		node.cancel_position_tweens()
 		var col: int = i % per_row
 		var row: int = i / per_row
 		var row_n: int = per_row if row < rows - 1 else n - (rows - 1) * per_row
 		var row_w: float = float(row_n) * tube_w + float(row_n - 1) * gap_x
 		var row_x: float = maxf(0.0, (area.x - row_w) * 0.5)
 		node.position = Vector2(row_x + float(col) * (tube_w + gap_x), start_y + float(row) * (tube_h + gap_y))
-		node.size = Vector2(tube_w, tube_h)
+		# Minimum size first: setting size before lowering the minimum clamps
+		# to the old height when rows increase (tubes overlap the new row).
 		node.custom_minimum_size = Vector2(tube_w, tube_h)
+		node.size = Vector2(tube_w, tube_h)
 
 
 # ---------------------------------------------------------------- input / pour
@@ -922,13 +932,13 @@ func _build_fallback_win() -> void:
 	_fallback_win_progress = UITheme.label("", 16, Color(0.45, 0.47, 0.55))
 	_fallback_win_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_fallback_win_progress)
-	_fallback_win_double_btn = UITheme.secondary_button(_loc_or("double_reward", "Double Reward ▶"))
-	_fallback_win_double_btn.pressed.connect(Callable(self, "_on_win_double_pressed"))
-	vbox.add_child(_fallback_win_double_btn)
 	var next_btn: Button = UITheme.primary_button(_loc_or("next", "Next ▶"))
 	next_btn.pressed.connect(Callable(self, "_on_win_next_pressed"))
 	vbox.add_child(next_btn)
-	var menu_btn: Button = UITheme.secondary_button(_loc_or("menu", "Menu"))
+	_fallback_win_double_btn = UITheme.gold_button(_loc_or("double_reward", "Double Reward ▶"))
+	_fallback_win_double_btn.pressed.connect(Callable(self, "_on_win_double_pressed"))
+	vbox.add_child(_fallback_win_double_btn)
+	var menu_btn: Button = UITheme.ghost_button(_loc_or("menu", "Menu"))
 	menu_btn.pressed.connect(Callable(self, "_on_win_menu_pressed"))
 	vbox.add_child(menu_btn)
 
@@ -961,7 +971,7 @@ func _build_fallback_fail() -> void:
 	var retry_btn: Button = UITheme.secondary_button(_loc_or("retry", "Retry"))
 	retry_btn.pressed.connect(Callable(self, "_on_fail_retry_pressed"))
 	vbox.add_child(retry_btn)
-	var menu_btn: Button = UITheme.secondary_button(_loc_or("menu", "Menu"))
+	var menu_btn: Button = UITheme.ghost_button(_loc_or("menu", "Menu"))
 	menu_btn.pressed.connect(Callable(self, "_on_fail_menu_pressed"))
 	vbox.add_child(menu_btn)
 
@@ -1031,6 +1041,10 @@ func _on_tube_booster_pressed() -> void:
 		_toast(_loc_or("toast_tube_full", "Tube already added"))
 		AudioManager.play_error()
 		return
+	if board.tubes.size() >= MAX_TUBES:
+		_toast(_loc_or("toast_tube_full", "Tube already added"))
+		AudioManager.play_error()
+		return
 	if int(charges.get("tube", 0)) <= 0:
 		var granted: bool = await _booster_grant("extra_tube", 500)
 		if not granted:
@@ -1047,6 +1061,8 @@ func _on_tube_booster_pressed() -> void:
 
 func _apply_extra_tube() -> bool:
 	if board == null:
+		return false
+	if board.tubes.size() >= MAX_TUBES:
 		return false
 	var idx: int = int(board.add_temp_tube())
 	if idx < 0:
@@ -1162,8 +1178,8 @@ func _on_pause_menu() -> void:
 # ---------------------------------------------------------------- HUD / text
 
 func _refresh_hud() -> void:
-	if _coins_label != null:
-		_coins_label.text = "● %d" % int(SaveManager.coins())
+	if _coins_pill != null:
+		UITheme.set_coins_pill(_coins_pill, "● %d" % int(SaveManager.coins()))
 	var sculpt_id: String = _current_sculpt_id()
 	var prog: float = 0.0
 	if not sculpt_id.is_empty():

@@ -24,6 +24,7 @@ var _selection_skin: String = ""
 var _layer_styles: Dictionary = {}
 var _lift_tween: Tween = null
 var _shake_tween: Tween = null
+var _intro_tween: Tween = null
 var _bounce_tween: Tween = null
 var _tilt_tween: Tween = null
 var _pour_activity: float = 0.0
@@ -307,12 +308,21 @@ func intro_drop(delay: float = 0.0) -> void:
 	var target: Vector2 = position
 	position = target + Vector2(0.0, -46.0)
 	modulate.a = 0.0
-	var tw: Tween = create_tween()
+	_intro_tween = create_tween()
 	if delay > 0.0:
-		tw.tween_interval(delay)
-	tw.set_parallel(true)
-	tw.tween_property(self, "position:y", target.y, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(self, "modulate:a", 1.0, 0.25)
+		_intro_tween.tween_interval(delay)
+	_intro_tween.set_parallel(true)
+	_intro_tween.tween_property(self, "position:y", target.y, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_intro_tween.tween_property(self, "modulate:a", 1.0, 0.25)
+
+
+## Layout changes must win over intro/shake tweens still driving position.
+func cancel_position_tweens() -> void:
+	if _intro_tween != null and _intro_tween.is_valid():
+		_intro_tween.kill()
+	if _shake_tween != null and _shake_tween.is_valid():
+		_shake_tween.kill()
+	modulate.a = 1.0
 
 
 func _read_reduced_motion() -> bool:
