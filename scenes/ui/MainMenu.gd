@@ -9,6 +9,7 @@ signal no_ads_pressed
 signal studio_pressed
 
 var _coins_label: Label
+var _coins_pill: PanelContainer
 var _level_label: Label
 var _title_label: Label
 var _subtitle_label: Label
@@ -73,14 +74,18 @@ func _build() -> void:
 	col.add_theme_constant_override("separation", 12)
 	margin.add_child(col)
 	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
 	col.add_child(top)
-	_coins_label = UITheme.label("Coins 100", 22, Color(0.92, 0.62, 0.12)) as Label
-	top.add_child(_coins_label)
+	_coins_pill = UITheme.coins_pill(_t("coins") + " 100", true)
+	_coins_label = _coins_pill.find_child("CoinsText", true, false) as Label
+	top.add_child(_coins_pill)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(sp)
-	_no_ads_button = UITheme.small_button(_t("no_ads")) as Button
+	_no_ads_button = UITheme.gold_button(_t("no_ads")) as Button
+	_no_ads_button.custom_minimum_size = Vector2(190.0, 52.0)
+	_no_ads_button.add_theme_font_size_override("font_size", 20)
 	_no_ads_button.pressed.connect(func() -> void: no_ads_pressed.emit())
 	top.add_child(_no_ads_button)
 	col.add_child(_spacer(8.0))
@@ -109,7 +114,7 @@ func _build() -> void:
 	col.add_child(_subtitle_label)
 	col.add_child(_spacer(4.0))
 	_play_button = UITheme.primary_button(_t("play")) as Button
-	_play_button.custom_minimum_size = Vector2(0.0, 76.0)
+	_play_button.custom_minimum_size = Vector2(0.0, 80.0)
 	_play_button.pressed.connect(func() -> void: play_pressed.emit())
 	col.add_child(_play_button)
 	var row := HBoxContainer.new()
@@ -127,10 +132,11 @@ func _build() -> void:
 	_settings_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_settings_button.pressed.connect(func() -> void: settings_pressed.emit())
 	row.add_child(_settings_button)
-	_studio_button = UITheme.secondary_button(_t("studio_title")) as Button
-	_studio_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_studio_button = UITheme.ghost_button(_t("studio_title"), true) as Button
+	_studio_button.custom_minimum_size = Vector2(240.0, 48.0)
+	_studio_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_studio_button.pressed.connect(func() -> void: studio_pressed.emit())
-	row.add_child(_studio_button)
+	col.add_child(_studio_button)
 	col.add_child(_spacer(4.0))
 
 
@@ -151,7 +157,7 @@ func refresh(_lang: String = "") -> void:
 			progress = float(sm.call("sculpt_progress", sculpt_id))
 		if sm.has_method("has_no_ads"):
 			no_ads = bool(sm.call("has_no_ads"))
-	_coins_label.text = _t("coins") + " " + str(coin_count)
+	UITheme.set_coins_pill(_coins_pill, _t("coins") + " " + str(coin_count))
 	_no_ads_button.visible = not no_ads
 	_no_ads_button.text = _t("no_ads")
 	if _preview != null and _preview.has_method("set_skin") and sm != null and sm.has_method("get_setting"):

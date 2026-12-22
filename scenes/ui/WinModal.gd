@@ -48,7 +48,8 @@ func _build() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.97), 24))
+	panel.custom_minimum_size = Vector2(540.0, 0.0)
+	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.97), 28))
 	center.add_child(panel)
 	_panel = panel
 	var m := MarginContainer.new()
@@ -63,22 +64,24 @@ func _build() -> void:
 	_title_label = UITheme.title_label(_t("win_title")) as Label
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_title_label)
+	var preview_center := CenterContainer.new()
+	v.add_child(preview_center)
 	_preview = SculptPreview.new()
 	_preview.custom_minimum_size = Vector2(220.0, 220.0)
-	v.add_child(_preview)
+	preview_center.add_child(_preview)
 	_reward_label = UITheme.label("", 26, Color(0.92, 0.62, 0.12)) as Label
 	_reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_reward_label)
-	_double_button = UITheme.secondary_button(_t("double_reward")) as Button
-	_double_button.pressed.connect(func() -> void: double_pressed.emit())
-	v.add_child(_double_button)
 	_next_button = UITheme.primary_button(_t("next")) as Button
 	_next_button.pressed.connect(func() -> void: next_pressed.emit())
 	v.add_child(_next_button)
-	_menu_button = UITheme.small_button(_t("menu")) as Button
+	_double_button = UITheme.gold_button(_t("double_reward")) as Button
+	_double_button.pressed.connect(func() -> void: double_pressed.emit())
+	v.add_child(_double_button)
+	_menu_button = UITheme.ghost_button(_t("menu")) as Button
 	_menu_button.pressed.connect(func() -> void: menu_pressed.emit())
 	v.add_child(_menu_button)
-	_buttons = [_double_button, _next_button, _menu_button]
+	_buttons = [_next_button, _double_button, _menu_button]
 
 
 func _refresh_texts(_lang: String = "") -> void:

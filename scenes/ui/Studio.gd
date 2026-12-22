@@ -95,15 +95,11 @@ func _build() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	margin.add_child(col)
-	var header := HBoxContainer.new()
-	col.add_child(header)
-	_back_button = UITheme.small_button(_t("back")) as Button
+	var parts: Dictionary = UITheme.screen_header(_t("back"), _t("studio_title"))
+	col.add_child(parts["header"] as Control)
+	_back_button = parts["back"] as Button
 	_back_button.pressed.connect(func() -> void: back_pressed.emit())
-	header.add_child(_back_button)
-	_title_label = UITheme.title_label(_t("studio_title")) as Label
-	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_child(_title_label)
+	_title_label = parts["title"] as Label
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -150,18 +146,32 @@ func _build() -> void:
 	for g_v in GAMES:
 		var g: Array = g_v as Array
 		var b: Button = UITheme.secondary_button(str(g[0])) as Button
+		b.custom_minimum_size = Vector2(0.0, 54.0)
+		b.add_theme_font_size_override("font_size", 20)
 		b.pressed.connect(Callable(self, "_open_url").bind(str(g[1])))
 		content.add_child(b)
-	var astro_btn: Button = UITheme.primary_button("Astro Blast: Neon Shooter") as Button
+	var astro_spacer := Control.new()
+	astro_spacer.custom_minimum_size = Vector2(1.0, 6.0)
+	astro_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(astro_spacer)
+	var astro_btn: Button = UITheme.gold_button("Astro Blast: Neon Shooter") as Button
+	astro_btn.custom_minimum_size = Vector2(0.0, 58.0)
 	astro_btn.pressed.connect(Callable(self, "_open_url").bind(URL_ASTRO))
 	content.add_child(astro_btn)
-	_visit_249x_button = UITheme.secondary_button("249xgames.github.io") as Button
+	var sites := HBoxContainer.new()
+	sites.add_theme_constant_override("separation", 12)
+	content.add_child(sites)
+	_visit_249x_button = UITheme.small_button("249xgames.github.io") as Button
+	_visit_249x_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_visit_249x_button.pressed.connect(Callable(self, "_open_url").bind(URL_249X))
-	content.add_child(_visit_249x_button)
-	_visit_smart_button = UITheme.secondary_button("www.smart.sd") as Button
+	sites.add_child(_visit_249x_button)
+	_visit_smart_button = UITheme.small_button("www.smart.sd") as Button
+	_visit_smart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_visit_smart_button.pressed.connect(Callable(self, "_open_url").bind(URL_SMART))
-	content.add_child(_visit_smart_button)
-	_contact_button = UITheme.small_button("info@smart.sd") as Button
+	sites.add_child(_visit_smart_button)
+	_contact_button = UITheme.ghost_button("info@smart.sd") as Button
+	_contact_button.custom_minimum_size = Vector2(240.0, 48.0)
+	_contact_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_contact_button.pressed.connect(Callable(self, "_open_url").bind("mailto:info@smart.sd"))
 	content.add_child(_contact_button)
 	_version_label = UITheme.label("", 15, Color(0.55, 0.58, 0.65)) as Label

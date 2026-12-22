@@ -29,13 +29,21 @@ func is_owned(sku: String) -> bool:
 	return false
 
 
+var _busy: bool = false
+
+
 func purchase(sku: String) -> bool:
+	if _busy:
+		purchase_failed.emit(sku, "busy")
+		return false
 	if is_owned(sku):
 		purchase_completed.emit(sku)
 		return true
+	_busy = true
 	# TODO: real store purchase flow; on failure emit purchase_failed.
 	if is_inside_tree():
 		await get_tree().create_timer(0.5).timeout
+	_busy = false
 	var sm: Node = get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("grant_sku"):
 		sm.call("grant_sku", sku)

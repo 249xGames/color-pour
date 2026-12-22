@@ -39,3 +39,6 @@ GEMINI.md
 
 # Note: *.import files (e.g. icon.svg.import) are normally tracked and
 # intentionally NOT ignored here.
+
+# Google Play store assets (generated locally, never committed)
+play/

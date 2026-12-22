@@ -45,7 +45,8 @@ func _build() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.97), 24))
+	panel.custom_minimum_size = Vector2(540.0, 0.0)
+	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.97), 28))
 	center.add_child(panel)
 	_panel = panel
 	var m := MarginContainer.new()
@@ -71,7 +72,7 @@ func _build() -> void:
 	_retry_button = UITheme.secondary_button(_t("retry")) as Button
 	_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
 	v.add_child(_retry_button)
-	_menu_button = UITheme.small_button(_t("menu")) as Button
+	_menu_button = UITheme.ghost_button(_t("menu")) as Button
 	_menu_button.pressed.connect(func() -> void: menu_pressed.emit())
 	v.add_child(_menu_button)
 	_buttons = [_second_button, _retry_button, _menu_button]

@@ -72,20 +72,23 @@ func _build() -> void:
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_prompt_label)
 	_lang_box = VBoxContainer.new()
-	_lang_box.add_theme_constant_override("separation", 8)
+	_lang_box.add_theme_constant_override("separation", 10)
 	col.add_child(_lang_box)
 	for opt_v in LANG_OPTIONS:
 		var opt: Array = opt_v as Array
 		var code: String = str(opt[0])
 		var caption: String = str(opt[1])
+		var opt_box := VBoxContainer.new()
+		opt_box.add_theme_constant_override("separation", 2)
+		_lang_box.add_child(opt_box)
 		var b: Button = (UITheme.primary_button(caption) if code == _detected else UITheme.secondary_button(caption)) as Button
-		b.custom_minimum_size = Vector2(0.0, 58.0)
+		b.custom_minimum_size = Vector2(0.0, 60.0)
 		b.pressed.connect(Callable(self, "_select_language").bind(code))
-		_lang_box.add_child(b)
+		opt_box.add_child(b)
 		var rec: Label = UITheme.label(_t("recommended"), 15, Color(0.72, 0.30, 0.45)) as Label
 		rec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rec.visible = code == _detected
-		_lang_box.add_child(rec)
+		opt_box.add_child(rec)
 		_rec_labels[code] = rec
 	_age_box = VBoxContainer.new()
 	_age_box.add_theme_constant_override("separation", 12)
@@ -110,7 +113,7 @@ func _build() -> void:
 	_age_confirm_button.disabled = true
 	_age_confirm_button.pressed.connect(_confirm_age)
 	_age_box.add_child(_age_confirm_button)
-	_age_back_button = UITheme.small_button(_t("back")) as Button
+	_age_back_button = UITheme.ghost_button(_t("back")) as Button
 	_age_back_button.pressed.connect(func() -> void: _show_step(0))
 	_age_box.add_child(_age_back_button)
 
@@ -175,8 +178,12 @@ func _confirm_age() -> void:
 	if not _is_valid_age():
 		_age_error_label.visible = true
 		return
+	var age_value: int = int(_age_edit.text.strip_edges())
 	var sm: Node = get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("set_setting"):
-		sm.call("set_setting", "age", int(_age_edit.text.strip_edges()))
+		sm.call("set_setting", "age", age_value)
 		sm.call("set_setting", "onboarding_done", true)
+	var ads: Node = get_node_or_null("/root/AdsManager")
+	if ads != null and ads.has_method("configure_for_age"):
+		ads.call("configure_for_age", age_value)
 	completed.emit()

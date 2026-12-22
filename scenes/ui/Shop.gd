@@ -19,7 +19,7 @@ var _no_ads_buy: Button
 var _restore_button: Button
 var _restore_label: Label
 var _skins_header: Label
-var _coins_label: Label
+var _coins_pill: PanelContainer
 var _skins_box: VBoxContainer
 
 
@@ -83,19 +83,12 @@ func _build() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	margin.add_child(col)
-	var header := HBoxContainer.new()
-	col.add_child(header)
-	_back_button = UITheme.small_button(_t("back")) as Button
+	_coins_pill = UITheme.coins_pill("● 0")
+	var parts: Dictionary = UITheme.screen_header(_t("back"), _t("shop"), _coins_pill)
+	col.add_child(parts["header"] as Control)
+	_back_button = parts["back"] as Button
 	_back_button.pressed.connect(func() -> void: back_pressed.emit())
-	header.add_child(_back_button)
-	_title_label = UITheme.title_label(_t("shop")) as Label
-	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_child(_title_label)
-	_coins_label = UITheme.label("", 20, Color(0.85, 0.62, 0.10)) as Label
-	_coins_label.custom_minimum_size = Vector2(90.0, 0.0)
-	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	header.add_child(_coins_label)
+	_title_label = parts["title"] as Label
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
@@ -125,13 +118,14 @@ func _build() -> void:
 	_no_ads_buy = UITheme.primary_button(_t("buy")) as Button
 	_no_ads_buy.pressed.connect(_on_buy_no_ads)
 	ad_v.add_child(_no_ads_buy)
-	_restore_button = UITheme.secondary_button(_t("restore")) as Button
+	_restore_button = UITheme.ghost_button(_t("restore")) as Button
 	_restore_button.pressed.connect(_on_restore_pressed)
 	content.add_child(_restore_button)
 	_restore_label = UITheme.label("", 18, Color(0.3, 0.35, 0.5)) as Label
 	_restore_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_restore_label.visible = false
 	content.add_child(_restore_label)
-	_skins_header = UITheme.title_label(_t("skin")) as Label
+	_skins_header = UITheme.label(_t("skin"), 28, Color(0.16, 0.18, 0.28)) as Label
 	content.add_child(_skins_header)
 	_skins_box = VBoxContainer.new()
 	_skins_box.add_theme_constant_override("separation", 8)
@@ -154,7 +148,7 @@ func refresh(_lang: String = "") -> void:
 	_no_ads_desc.text = _t("no_ads_desc")
 	_restore_button.text = _t("restore")
 	_skins_header.text = _t("skin")
-	_coins_label.text = "● " + str(_coins())
+	UITheme.set_coins_pill(_coins_pill, "● " + str(_coins()))
 	var sm: Node = _save()
 	var no_ads: bool = false
 	var skin: String = "default"
@@ -183,51 +177,72 @@ func _add_skin_row(key: String, sku: String, active_skin: String) -> void:
 	var card: PanelContainer = _card()
 	_skins_box.add_child(card)
 	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 14)
-	m.add_theme_constant_override("margin_right", 14)
-	m.add_theme_constant_override("margin_top", 10)
-	m.add_theme_constant_override("margin_bottom", 10)
+	m.add_theme_constant_override("margin_left", 16)
+	m.add_theme_constant_override("margin_right", 16)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 14)
 	card.add_child(m)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	m.add_child(col)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
-	m.add_child(row)
-	var name_label: Label = UITheme.label(_t("skin_" + key), 22, Color(0.16, 0.18, 0.28)) as Label
+	col.add_child(row)
+	var name_label: Label = UITheme.label(_t("skin_" + key), 24, Color(0.16, 0.18, 0.28)) as Label
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(name_label)
 	var chips := HBoxContainer.new()
-	chips.add_theme_constant_override("separation", 4)
+	chips.add_theme_constant_override("separation", 5)
 	for cid_v in ["berry", "mango", "mint", "sky"]:
 		var chip := PanelContainer.new()
 		var cs := StyleBoxFlat.new()
 		cs.bg_color = PourColorPalette.color_of(str(cid_v), key)
-		cs.set_corner_radius_all(6)
+		cs.set_corner_radius_all(7)
 		chip.add_theme_stylebox_override("panel", cs)
-		chip.custom_minimum_size = Vector2(20.0, 20.0)
+		chip.custom_minimum_size = Vector2(22.0, 22.0)
 		chips.add_child(chip)
 	row.add_child(chips)
 	if key == active_skin:
-		var active: Label = UITheme.label(_t("selected"), 20, Color(0.2, 0.65, 0.35)) as Label
-		row.add_child(active)
+		var active_chip := PanelContainer.new()
+		active_chip.add_theme_stylebox_override("panel", UITheme.flat_style(Color(0.85, 0.96, 0.88), 14, 2, Color(0.14, 0.55, 0.28, 0.55)))
+		var active: Label = UITheme.label(_t("selected"), 18, Color(0.10, 0.42, 0.20)) as Label
+		active.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		active.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		active_chip.add_child(active)
+		row.add_child(active_chip)
 		return
 	var owned: bool = key == "default"
 	if not owned and sku != "":
 		var iap: Node = _iap()
 		if iap != null and iap.has_method("is_owned"):
 			owned = bool(iap.call("is_owned", sku))
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 10)
+	col.add_child(actions)
 	if owned:
-		var b: Button = UITheme.primary_button(_t("select")) as Button
+		var b: Button = UITheme.secondary_button(_t("select")) as Button
+		b.custom_minimum_size = Vector2(0.0, 56.0)
+		b.add_theme_font_size_override("font_size", 22)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_select_skin.bind(key))
-		row.add_child(b)
+		actions.add_child(b)
 	else:
 		var b2: Button = UITheme.secondary_button(_t("buy") + " " + _price(sku)) as Button
+		b2.custom_minimum_size = Vector2(0.0, 56.0)
+		b2.add_theme_font_size_override("font_size", 21)
+		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b2.pressed.connect(_on_buy_skin.bind(sku, key))
-		row.add_child(b2)
+		actions.add_child(b2)
 		var price: int = int(COIN_PRICES.get(key, 0))
 		if price > 0:
-			var b3: Button = UITheme.primary_button(_coin_price_text(price)) as Button
+			var b3: Button = UITheme.gold_button(_coin_price_text(price)) as Button
+			b3.custom_minimum_size = Vector2(0.0, 56.0)
+			b3.add_theme_font_size_override("font_size", 21)
+			b3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b3.pressed.connect(_on_buy_skin_coins.bind(sku, key, price))
 			b3.disabled = _coins() < price
-			row.add_child(b3)
+			actions.add_child(b3)
 
 
 func _coins() -> int:
@@ -293,6 +308,8 @@ func _on_restore_pressed() -> void:
 	if iap != null and iap.has_method("restore_purchases"):
 		iap.call("restore_purchases")
 	_restore_label.text = _t("purchases_restored")
+	_restore_label.visible = true
 	refresh()
 	# refresh() rebuilds rows but keeps the restore label node; re-assert text.
 	_restore_label.text = _t("purchases_restored")
+	_restore_label.visible = true

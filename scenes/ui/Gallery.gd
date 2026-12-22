@@ -203,15 +203,11 @@ func _build() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	margin.add_child(col)
-	var header := HBoxContainer.new()
-	col.add_child(header)
-	_back_button = UITheme.small_button(_t("back")) as Button
+	var parts: Dictionary = UITheme.screen_header(_t("back"), _t("gallery"))
+	col.add_child(parts["header"] as Control)
+	_back_button = parts["back"] as Button
 	_back_button.pressed.connect(func() -> void: back_pressed.emit())
-	header.add_child(_back_button)
-	_title_label = UITheme.title_label(_t("gallery")) as Label
-	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_child(_title_label)
+	_title_label = parts["title"] as Label
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -250,7 +246,8 @@ func _build() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.98), 24))
+	panel.custom_minimum_size = Vector2(500.0, 0.0)
+	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.98), 28))
 	center.add_child(panel)
 	_detail_panel = panel
 	var pm := MarginContainer.new()
@@ -279,12 +276,17 @@ func _build() -> void:
 	_detail_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_story.custom_minimum_size = Vector2(300.0, 0.0)
 	dv.add_child(_detail_story)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	dv.add_child(actions)
 	_rotate_button = UITheme.secondary_button(_t("rotate")) as Button
+	_rotate_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rotate_button.pressed.connect(_on_rotate_pressed)
-	dv.add_child(_rotate_button)
+	actions.add_child(_rotate_button)
 	_close_button = UITheme.primary_button(_t("close")) as Button
+	_close_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_close_button.pressed.connect(_close_detail)
-	dv.add_child(_close_button)
+	actions.add_child(_close_button)
 
 
 func _reduced() -> bool:

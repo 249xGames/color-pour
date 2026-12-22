@@ -68,16 +68,18 @@ func _make_toggle_row(key: String, label_key: String) -> void:
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)
 	m.add_theme_constant_override("margin_right", 16)
-	m.add_theme_constant_override("margin_top", 10)
-	m.add_theme_constant_override("margin_bottom", 10)
+	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_bottom", 12)
 	card.add_child(m)
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
 	m.add_child(row)
 	var lab: Label = UITheme.label(_t(label_key), 22, Color(0.16, 0.18, 0.28)) as Label
 	lab.name = "RowLabel"
 	lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(lab)
-	var cb := CheckBox.new()
+	var cb: Button = UITheme.toggle_button()
 	cb.toggled.connect(_on_toggle.bind(key))
 	row.add_child(cb)
 	_toggles[key] = cb
@@ -102,15 +104,11 @@ func _build() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	margin.add_child(col)
-	var header := HBoxContainer.new()
-	col.add_child(header)
-	_back_button = UITheme.small_button(_t("back")) as Button
+	var parts: Dictionary = UITheme.screen_header(_t("back"), _t("settings"))
+	col.add_child(parts["header"] as Control)
+	_back_button = parts["back"] as Button
 	_back_button.pressed.connect(func() -> void: back_pressed.emit())
-	header.add_child(_back_button)
-	_title_label = UITheme.title_label(_t("settings")) as Label
-	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_child(_title_label)
+	_title_label = parts["title"] as Label
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
@@ -134,17 +132,21 @@ func _build() -> void:
 	lm.add_theme_constant_override("margin_top", 10)
 	lm.add_theme_constant_override("margin_bottom", 10)
 	lang_card.add_child(lm)
-	var lang_row := HBoxContainer.new()
-	lang_row.add_theme_constant_override("separation", 10)
-	lm.add_child(lang_row)
+	var lang_col := VBoxContainer.new()
+	lang_col.add_theme_constant_override("separation", 10)
+	lm.add_child(lang_col)
 	var lang_label: Label = UITheme.label(_t("language"), 22, Color(0.16, 0.18, 0.28)) as Label
 	lang_label.name = "LangLabel"
-	lang_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lang_row.add_child(lang_label)
+	lang_col.add_child(lang_label)
+	var lang_row := HBoxContainer.new()
+	lang_row.add_theme_constant_override("separation", 8)
+	lang_col.add_child(lang_row)
 	for opt_v in [["ar", "عربي"], ["en", "EN"], ["es", "ES"], ["zh", "中文"], ["hi", "हि"]]:
 		var opt: Array = opt_v as Array
 		var code: String = str(opt[0])
-		var b: Button = UITheme.small_button(str(opt[1])) as Button
+		var b: Button = UITheme.chip_button(str(opt[1])) as Button
+		b.custom_minimum_size = Vector2(0.0, 52.0)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(Callable(self, "_on_language_pressed").bind(code))
 		lang_row.add_child(b)
 		_lang_buttons[code] = b
@@ -162,8 +164,11 @@ func _build() -> void:
 	_restore_button = UITheme.secondary_button(_t("restore")) as Button
 	_restore_button.pressed.connect(_on_restore_pressed)
 	content.add_child(_restore_button)
-	_reset_button = UITheme.secondary_button(_t("reset_save")) as Button
-	_reset_button.modulate = Color(1.0, 0.55, 0.55)
+	var reset_spacer := Control.new()
+	reset_spacer.custom_minimum_size = Vector2(1.0, 16.0)
+	reset_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(reset_spacer)
+	_reset_button = UITheme.danger_button(_t("reset_save")) as Button
 	_reset_button.pressed.connect(_on_reset_pressed)
 	content.add_child(_reset_button)
 	_version_label = UITheme.label("v0.1.0", 16, Color(0.55, 0.58, 0.66)) as Label
@@ -172,6 +177,9 @@ func _build() -> void:
 
 
 func _on_toggle(value: bool, key: String) -> void:
+	var cb: Button = _toggles.get(key) as Button
+	if cb != null:
+		cb.text = "✓" if value else "—"
 	_set_setting(key, value)
 
 
@@ -191,11 +199,13 @@ func _on_restore_pressed() -> void:
 func _on_reset_pressed() -> void:
 	if not _reset_armed:
 		_reset_armed = true
+		UITheme.paint_danger(_reset_button, true)
 		_reset_button.text = _t("reset_confirm")
 		if is_inside_tree():
 			get_tree().create_timer(3.0).timeout.connect(_disarm_reset)
 		return
 	_reset_armed = false
+	UITheme.paint_danger(_reset_button, false)
 	_reset_button.text = _t("reset_save")
 	var sm: Node = _save()
 	if sm != null and sm.has_method("reset_save"):
@@ -206,6 +216,7 @@ func _on_reset_pressed() -> void:
 func _disarm_reset() -> void:
 	if _reset_armed:
 		_reset_armed = false
+		UITheme.paint_danger(_reset_button, false)
 		_reset_button.text = _t("reset_save")
 
 
@@ -222,9 +233,11 @@ func refresh(_arg: String = "") -> void:
 		"reduced_motion": "reduced_motion",
 	}
 	for key in keys:
-		var cb: CheckBox = _toggles.get(key) as CheckBox
+		var cb: Button = _toggles.get(key) as Button
 		if cb != null:
-			cb.set_pressed_no_signal(bool(_get_setting(key, true)))
+			var on: bool = bool(_get_setting(key, true))
+			cb.set_pressed_no_signal(on)
+			cb.text = "✓" if on else "—"
 		var card: PanelContainer = _toggle_rows.get(key) as PanelContainer
 		if card != null:
 			var lab: Label = card.find_child("RowLabel", true, false) as Label
@@ -240,11 +253,12 @@ func refresh(_arg: String = "") -> void:
 	for code_v in _lang_buttons.keys():
 		var lb: Button = _lang_buttons[code_v] as Button
 		if lb != null:
-			lb.disabled = str(code_v) == cur_lang
+			UITheme.paint_selected(lb, str(code_v) == cur_lang)
 	var skin: String = str(_get_setting("skin", "default"))
 	if skin == "":
 		skin = "default"
 	_skin_label.text = _t("skin") + ": " + _t("skin_" + skin)
 	_restore_button.text = _t("restore")
 	if not _reset_armed:
+		UITheme.paint_danger(_reset_button, false)
 		_reset_button.text = _t("reset_save")
