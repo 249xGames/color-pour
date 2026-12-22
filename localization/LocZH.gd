@@ -104,4 +104,6 @@ const STRINGS: Dictionary = {
 	"choose_age": "你几岁了？",
 	"age_placeholder": "年龄",
 	"age_invalid": "请输入 3 到 120 之间的年龄",
+	"buy_coins": "购买 · %d",
+	"not_enough_coins": "金币不足",
 }

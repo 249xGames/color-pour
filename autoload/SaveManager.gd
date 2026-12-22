@@ -110,6 +110,16 @@ func add_coins(n: int) -> void:
 	persist()
 
 
+func spend_coins(n: int) -> bool:
+	if n <= 0:
+		return true
+	if coins() < n:
+		return false
+	data["coins"] = coins() - n
+	persist()
+	return true
+
+
 func get_setting(key: String, default_value: Variant) -> Variant:
 	var s: Dictionary = _dict_of(data.get("settings", {}))
 	if s.has(key):

@@ -7,6 +7,7 @@ const SKU_NO_ADS := "colorpour.no_ads"
 const SKU_PASTEL := "colorpour.skin_pastel"
 const SKU_NEON := "colorpour.skin_neon"
 const SKU_CRYSTAL := "colorpour.skin_crystal"
+const COIN_PRICES: Dictionary = {"pastel": 400, "neon": 900, "crystal": 1500}
 
 var _built: bool = false
 var _back_button: Button
@@ -18,6 +19,7 @@ var _no_ads_buy: Button
 var _restore_button: Button
 var _restore_label: Label
 var _skins_header: Label
+var _coins_label: Label
 var _skins_box: VBoxContainer
 
 
@@ -90,6 +92,10 @@ func _build() -> void:
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.add_child(_title_label)
+	_coins_label = UITheme.label("", 20, Color(0.85, 0.62, 0.10)) as Label
+	_coins_label.custom_minimum_size = Vector2(90.0, 0.0)
+	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	header.add_child(_coins_label)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
@@ -148,6 +154,7 @@ func refresh(_lang: String = "") -> void:
 	_no_ads_desc.text = _t("no_ads_desc")
 	_restore_button.text = _t("restore")
 	_skins_header.text = _t("skin")
+	_coins_label.text = "● " + str(_coins())
 	var sm: Node = _save()
 	var no_ads: bool = false
 	var skin: String = "default"
@@ -204,6 +211,39 @@ func _add_skin_row(key: String, sku: String, active_skin: String) -> void:
 		var b2: Button = UITheme.secondary_button(_t("buy") + " " + _price(sku)) as Button
 		b2.pressed.connect(_on_buy_skin.bind(sku, key))
 		row.add_child(b2)
+		var price: int = int(COIN_PRICES.get(key, 0))
+		if price > 0:
+			var b3: Button = UITheme.primary_button(_coin_price_text(price)) as Button
+			b3.pressed.connect(_on_buy_skin_coins.bind(sku, key, price))
+			b3.disabled = _coins() < price
+			row.add_child(b3)
+
+
+func _coins() -> int:
+	var sm: Node = _save()
+	if sm != null and sm.has_method("coins"):
+		return int(sm.call("coins"))
+	return 0
+
+
+func _coin_price_text(price: int) -> String:
+	var fmt: String = _t("buy_coins")
+	return fmt % price if fmt.contains("%d") else _t("buy") + " " + str(price)
+
+
+func _on_buy_skin_coins(sku: String, key: String, price: int) -> void:
+	var sm: Node = _save()
+	if sm == null or not sm.has_method("spend_coins"):
+		return
+	if not bool(sm.call("spend_coins", price)):
+		refresh()
+		return
+	if sm.has_method("grant_sku"):
+		sm.call("grant_sku", sku)
+	if sm.has_method("set_setting"):
+		sm.call("set_setting", "skin", key)
+	_play_coin()
+	refresh()
 
 
 func _on_select_skin(key: String) -> void:

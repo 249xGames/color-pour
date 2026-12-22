@@ -803,6 +803,19 @@ func _rewarded_or_free(placement: String) -> bool:
 	return ok
 
 
+## Booster refill: spend coins when affordable (Undo 40 / Clean 80 / +Tube 120), else rewarded ad.
+func _booster_grant(placement: String, cost: int) -> bool:
+	if bool(SaveManager.has_no_ads()):
+		return true
+	if cost > 0 and SaveManager.has_method("spend_coins") and bool(SaveManager.spend_coins(cost)):
+		_refresh_hud()
+		return true
+	var ok: bool = await AdsManager.show_rewarded(placement)
+	if not ok:
+		_toast(_loc_or("not_enough_coins", "Not enough coins"))
+	return ok
+
+
 # ---------------------------------------------------------------- modals
 
 func _ensure_win_modal() -> bool:
@@ -964,7 +977,7 @@ func _on_undo_pressed() -> void:
 		AudioManager.play_error()
 		return
 	if int(charges.get("undo", 0)) <= 0:
-		var granted: bool = await _rewarded_or_free("undo")
+		var granted: bool = await _booster_grant("undo", 40)
 		if not granted:
 			_toast(_loc_or("toast_reward_failed", "Reward unavailable"))
 			AudioManager.play_error()
@@ -1010,7 +1023,7 @@ func _on_tube_booster_pressed() -> void:
 		AudioManager.play_error()
 		return
 	if int(charges.get("tube", 0)) <= 0:
-		var granted: bool = await _rewarded_or_free("extra_tube")
+		var granted: bool = await _booster_grant("extra_tube", 120)
 		if not granted:
 			_toast(_loc_or("toast_reward_failed", "Reward unavailable"))
 			AudioManager.play_error()
@@ -1061,7 +1074,7 @@ func _on_clean_pressed() -> void:
 		AudioManager.play_error()
 		return
 	if int(charges.get("clean", 0)) <= 0:
-		var granted: bool = await _rewarded_or_free("clean_spill")
+		var granted: bool = await _booster_grant("clean_spill", 80)
 		if not granted:
 			_toast(_loc_or("toast_reward_failed", "Reward unavailable"))
 			AudioManager.play_error()

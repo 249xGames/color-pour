@@ -106,4 +106,6 @@ const STRINGS: Dictionary = {
 	"choose_age": "आप कितने साल के हैं?",
 	"age_placeholder": "आयु",
 	"age_invalid": "कृपया 3 से 120 के बीच की आयु दर्ज करें",
+	"buy_coins": "खरीदें · %d",
+	"not_enough_coins": "सिक्के अपर्याप्त",
 }

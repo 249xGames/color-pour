@@ -104,4 +104,6 @@ const STRINGS: Dictionary = {
 	"choose_age": "¿Cuántos años tienes?",
 	"age_placeholder": "Edad",
 	"age_invalid": "Ingresa una edad entre 3 y 120",
+	"buy_coins": "Comprar · %d",
+	"not_enough_coins": "Monedas insuficientes",
 }

@@ -107,6 +107,8 @@ const EN: Dictionary = {
 	"choose_age": "How old are you?",
 	"age_placeholder": "Age",
 	"age_invalid": "Please enter an age between 3 and 120",
+	"buy_coins": "Buy · %d",
+	"not_enough_coins": "Not enough coins",
 }
 
 const AR: Dictionary = {
@@ -213,6 +215,8 @@ const AR: Dictionary = {
 	"choose_age": "كم عمرك؟",
 	"age_placeholder": "العمر",
 	"age_invalid": "يرجى إدخال عمر بين 3 و120",
+	"buy_coins": "شراء · %d",
+	"not_enough_coins": "لا توجد عملات كافية",
 }
 
 var _lang: String = "en"
