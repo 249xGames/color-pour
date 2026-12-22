@@ -1,0 +1,22 @@
+{
+  "id": "cat_01",
+  "chapter": 4,
+  "name_key": "sculpt_cat",
+  "story_key": "sculpt_cat_story",
+  "progress_per_level": 0.25,
+  "unlock_after": "flower_01",
+  "pattern": [
+    "..O......O..",
+    ".OOO....OOO.",
+    ".OOOOOOOOOO.",
+    "..OOOOOOOO..",
+    "..OmmOOmmO..",
+    "..OOKOOKOO..",
+    "..OOOOOOOO..",
+    "..OOOMMOOO..",
+    "..OOOKKOOO..",
+    "...OOOOOO...",
+    "....OOOO....",
+    "............"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "mug_01",
+  "chapter": 1,
+  "name_key": "sculpt_mug",
+  "story_key": "sculpt_mug_story",
+  "progress_per_level": 0.25,
+  "unlock_after": null,
+  "pattern": [
+    "............",
+    ".MMMMMMM....",
+    ".MBBBBBM....",
+    ".MMMMMMMMM..",
+    ".MWMMMMM..M.",
+    ".MMMMMMM..M.",
+    ".MMMMMMM..M.",
+    ".MMMMMMM.MM.",
+    ".MMMMMMM....",
+    ".MMMMMMM....",
+    "..MMMMM.....",
+    "............"
+  ]
+}

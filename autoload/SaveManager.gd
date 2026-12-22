@@ -162,11 +162,37 @@ func sculpt_progress(sculpt_id: String) -> float:
 	return clampf(float(sp.get(sculpt_id, 0.0)), 0.0, 1.0)
 
 
+func _sculpt_ids_from_dir() -> Array:
+	var metas: Array = []
+	var dir: DirAccess = DirAccess.open("res://data/sculpts")
+	if dir == null:
+		return metas
+	dir.list_dir_begin()
+	var fname: String = dir.get_next()
+	while fname != "":
+		if fname.ends_with(".json"):
+			var f: FileAccess = FileAccess.open("res://data/sculpts/" + fname, FileAccess.READ)
+			if f != null:
+				var parsed: Variant = JSON.parse_string(f.get_as_text())
+				if parsed is Dictionary:
+					var d: Dictionary = parsed as Dictionary
+					var sid: String = str(d.get("id", ""))
+					if sid != "":
+						metas.append({"id": sid, "chapter": int(d.get("chapter", 99))})
+		fname = dir.get_next()
+	dir.list_dir_end()
+	metas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("chapter", 99)) < int(b.get("chapter", 99)))
+	var ids: Array = []
+	for m in metas:
+		ids.append(str((m as Dictionary).get("id", "")))
+	return ids
+
+
 func sculpt_ids() -> Array:
 	if not _sculpt_ids_cache.is_empty():
 		return _sculpt_ids_cache.duplicate()
-	var ids: Array = []
-	if FileAccess.file_exists(SCULPTS_PATH):
+	var ids: Array = _sculpt_ids_from_dir()
+	if ids.is_empty() and FileAccess.file_exists(SCULPTS_PATH):
 		var f: FileAccess = FileAccess.open(SCULPTS_PATH, FileAccess.READ)
 		if f != null:
 			var parsed: Variant = JSON.parse_string(f.get_as_text())

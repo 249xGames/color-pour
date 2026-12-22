@@ -94,6 +94,7 @@ func _build() -> void:
 	root.add_theme_constant_override("separation", 10)
 	add_child(root)
 	var margin := MarginContainer.new()
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_theme_constant_override("margin_left", 16)
 	margin.add_theme_constant_override("margin_right", 16)
 	margin.add_theme_constant_override("margin_top", 14)

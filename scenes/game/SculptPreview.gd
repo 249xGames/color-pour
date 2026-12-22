@@ -13,6 +13,8 @@ var _rows: int = 0
 var _total_tiles: int = 0
 var _burst_t: float = 1.0
 var _burst_active: bool = false
+var _pulse_active: bool = false
+var _pulse_t: float = 0.0
 var _fake_rotation: bool = false
 var _rot_time: float = 0.0
 var _tile_styles: Dictionary = {}
@@ -76,6 +78,8 @@ func burst() -> void:
 		return
 	_burst_t = 0.0
 	_burst_active = true
+	_pulse_t = 0.0
+	_pulse_active = _progress >= 1.0
 	if not is_inside_tree():
 		return
 	var center: Vector2 = size * 0.5
@@ -106,6 +110,12 @@ func _process(delta: float) -> void:
 		scale = Vector2(sx, 1.0)
 	elif _fake_rotation:
 		scale = Vector2.ONE
+	if _pulse_active:
+		_pulse_t += delta / 0.5
+		if _pulse_t >= 1.0:
+			_pulse_t = 1.0
+			_pulse_active = false
+		dirty = true
 	if dirty:
 		queue_redraw()
 
@@ -138,12 +148,14 @@ func _draw() -> void:
 				var start: float = float(order) / float(maxi(1, _total_tiles)) * 0.45
 				var t: float = clampf((_burst_t - start) / 0.25, 0.0, 1.0)
 				f = lerpf(0.3, 1.0, t) + sin(t * PI) * 0.18
+			if _pulse_active:
+				f *= 1.0 + 0.07 * sin(clampf(_pulse_t, 0.0, 1.0) * PI)
 			var tile_size: float = cell * 0.88 * f
 			var rect: Rect2 = Rect2(center - Vector2(tile_size, tile_size) * 0.5, Vector2(tile_size, tile_size))
 			var col: Color = _color_for_char(ch)
 			if order >= revealed:
-				var ghost: Color = col
-				ghost.a = 0.10
+				var ghost: Color = col.lerp(Color(0.45, 0.52, 0.68), 0.45)
+				ghost.a = 0.35
 				draw_style_box(_style_for(ghost, cell), rect)
 				continue
 			draw_style_box(_style_for(col, cell), rect)
@@ -195,6 +207,39 @@ func _style_for(col: Color, cell: float) -> StyleBoxFlat:
 	return s
 
 
+## All sculpt metadata dicts (id/chapter/name_key/story_key/pattern...),
+## preferring per-chapter files in res://data/sculpts/, sorted by chapter.
+static func all_sculpt_metas() -> Array:
+	var out: Array = []
+	var dir: DirAccess = DirAccess.open("res://data/sculpts")
+	if dir != null:
+		dir.list_dir_begin()
+		var fname: String = dir.get_next()
+		while fname != "":
+			if fname.ends_with(".json"):
+				var f: FileAccess = FileAccess.open("res://data/sculpts/" + fname, FileAccess.READ)
+				if f != null:
+					var parsed: Variant = JSON.parse_string(f.get_as_text())
+					if parsed is Dictionary and str((parsed as Dictionary).get("id", "")) != "":
+						out.append(parsed)
+			fname = dir.get_next()
+		dir.list_dir_end()
+	if not out.is_empty():
+		out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("chapter", 99)) < int(b.get("chapter", 99)))
+		return out
+	if FileAccess.file_exists(SCULPTS_PATH):
+		var lf: FileAccess = FileAccess.open(SCULPTS_PATH, FileAccess.READ)
+		if lf != null:
+			var lparsed: Variant = JSON.parse_string(lf.get_as_text())
+			if lparsed is Dictionary:
+				var arr: Variant = (lparsed as Dictionary).get("sculpts", [])
+				if arr is Array:
+					for e_v in (arr as Array):
+						if e_v is Dictionary:
+							out.append(e_v)
+	return out
+
+
 func _load_pattern(sculpt_id: String) -> Array[String]:
 	var from_file: Array[String] = _pattern_from_file(sculpt_id)
 	if not from_file.is_empty():
@@ -209,6 +254,17 @@ func _load_pattern(sculpt_id: String) -> Array[String]:
 
 func _pattern_from_file(sculpt_id: String) -> Array[String]:
 	var out: Array[String] = []
+	var per_file: String = "res://data/sculpts/%s.json" % sculpt_id
+	if FileAccess.file_exists(per_file):
+		var pf: FileAccess = FileAccess.open(per_file, FileAccess.READ)
+		if pf != null:
+			var pparsed: Variant = JSON.parse_string(pf.get_as_text())
+			if pparsed is Dictionary:
+				var parr: Variant = (pparsed as Dictionary).get("pattern", [])
+				if parr is Array and not (parr as Array).is_empty():
+					for row_v in (parr as Array):
+						out.append(str(row_v))
+					return out
 	if not FileAccess.file_exists(SCULPTS_PATH):
 		return out
 	var f: FileAccess = FileAccess.open(SCULPTS_PATH, FileAccess.READ)

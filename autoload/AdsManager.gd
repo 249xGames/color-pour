@@ -9,6 +9,8 @@ signal interstitial_shown
 var provider_name: String = "mock"
 var rounds_since_interstitial: int = 0
 var last_interstitial_msec: int = 0
+## Set by gameplay while any animation/pour is active; blocks interstitials.
+var block_interstitial: bool = false
 
 
 func _track(kind: String, data: Dictionary) -> void:
@@ -42,6 +44,8 @@ func record_level_finished() -> void:
 
 
 func can_show_interstitial() -> bool:
+	if block_interstitial:
+		return false
 	if _no_ads():
 		return false
 	if rounds_since_interstitial < 3:

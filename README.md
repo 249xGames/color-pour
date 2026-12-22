@@ -48,10 +48,10 @@ ETC2/ASTC texture compression is enabled in `project.godot`.
 |---|---|
 | `core/` | Pure pour logic: palette, tube/board state, pour rules, validator + BFS solver, UI theme |
 | `autoload/` | EventBus, SaveManager, LocalizationManager, AudioManager, AdsManager (mock), IAPManager (mock) |
-| `scenes/game/` | TubeNode, PourStream, DropParticle, SculptPreview, Gameplay |
+| `scenes/game/` | TubeNode, PourStream, DropParticle, SculptPreview, Companion (droplet buddy), Gameplay |
 | `scenes/ui/` | MainMenu, Gallery, Shop, Settings, Win/Fail modals |
 | `scenes/main/` | Main screen host (`main.tscn` entry point) |
-| `data/levels/` | 8 JSON levels (schema v1); `data/sculpts.json` tile patterns |
+| `data/levels/` | 8 JSON levels (schema v1); `data/sculpts/` per-chapter sculpt story files (legacy `sculpts.json` fallback) |
 | `shaders/` | liquid_surface, glass, glow |
 | `assets/branding/` | `logo.png` artwork + generated app icons |
 | `tests/` | `run_tests.gd` (headless suite), `smoke_run.tscn` (runtime smoke) |

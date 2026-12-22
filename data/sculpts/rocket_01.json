@@ -1,0 +1,22 @@
+{
+  "id": "rocket_01",
+  "chapter": 2,
+  "name_key": "sculpt_rocket",
+  "story_key": "sculpt_rocket_story",
+  "progress_per_level": 0.25,
+  "unlock_after": "mug_01",
+  "pattern": [
+    ".....MM.....",
+    "....MWWM....",
+    "...MWWWWM...",
+    "...MWCCWM...",
+    "...MWWWWM...",
+    "...MWWWWM...",
+    "...MWWWWM...",
+    ".MMWWWWWWMM.",
+    "MM.WWWWWW.MM",
+    "....WWWW....",
+    ".....OO.....",
+    "......O....."
+  ]
+}

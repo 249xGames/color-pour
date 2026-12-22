@@ -1,0 +1,22 @@
+{
+  "id": "flower_01",
+  "chapter": 3,
+  "name_key": "sculpt_flower",
+  "story_key": "sculpt_flower_story",
+  "progress_per_level": 0.25,
+  "unlock_after": "rocket_01",
+  "pattern": [
+    "....M..M....",
+    "...MMMMMM...",
+    "..MMSSSSMM..",
+    "..MMSSSSMM..",
+    "..MMMMMMMM..",
+    ".....G......",
+    "....GG......",
+    "...GGG......",
+    ".....GGGGG..",
+    "...BBBBBB...",
+    "...BMMMMB...",
+    "....BBBB...."
+  ]
+}

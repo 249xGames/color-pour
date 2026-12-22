@@ -5,12 +5,18 @@ extends Node
 ## Output files: <out>/<W>x<H>_menu.png, _gameplay.png, _gameplay_selected.png
 
 var _out_dir: String = "/tmp/colorpour-shots"
+var _suffix: String = ""
 
 
 func _ready() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.size() > 0:
 		_out_dir = args[0]
+	if args.size() > 1 and args[1] == "reduced":
+		_suffix = "_reduced"
+		var smr: Node = get_node_or_null("/root/SaveManager")
+		if smr != null and smr.has_method("set_setting"):
+			smr.call("set_setting", "reduced_motion", true)
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	var packed: PackedScene = load("res://scenes/main/main.tscn") as PackedScene
 	if packed == null:
@@ -34,6 +40,31 @@ func _ready() -> void:
 		await get_tree().create_timer(0.4).timeout
 		await RenderingServer.frame_post_draw
 		_capture("gameplay_selected")
+	var game2: Variant = main.call("_screen", "game")
+	if game2 != null and game2.has_method("_on_win"):
+		game2.call("_on_win")
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		_capture("win_burst")
+		await get_tree().create_timer(1.1).timeout
+		await RenderingServer.frame_post_draw
+		_capture("win_modal")
+	main.call("_show", "gallery")
+	await get_tree().create_timer(0.7).timeout
+	await RenderingServer.frame_post_draw
+	_capture("gallery")
+	main.call("_show", "shop")
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture("shop")
+	main.call("_show", "settings")
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture("settings")
+	if _suffix != "":
+		var sm2: Node = get_node_or_null("/root/SaveManager")
+		if sm2 != null and sm2.has_method("set_setting"):
+			sm2.call("set_setting", "reduced_motion", false)
 	print("CAPTURE DONE -> ", _out_dir)
 	get_tree().quit(0)
 
@@ -44,7 +75,7 @@ func _capture(tag: String) -> void:
 		printerr("CAPTURE FAIL: empty image for ", tag)
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	var prefix: String = "%dx%d" % [int(vp.x), int(vp.y)]
+	var prefix: String = "%dx%d%s" % [int(vp.x), int(vp.y), _suffix]
 	var path: String = _out_dir.path_join(prefix + "_" + tag + ".png")
 	if img.save_png(path) == OK:
 		print("saved ", path)

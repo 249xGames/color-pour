@@ -42,6 +42,8 @@ var _tube_btn: Button = null
 var _clean_btn: Button = null
 var _booster_buttons: Dictionary = {}
 var _stream: PourStream = null
+var _companion: Companion = null
+var _pause_panel: PanelContainer = null
 var _preview_host: CenterContainer = null
 var _preview: SculptPreview = null
 var _pause_overlay: CenterContainer = null
@@ -166,6 +168,13 @@ func _build_ui() -> void:
 	_stream = PourStream.new()
 	_stream.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_stream)
+	_companion = Companion.new()
+	_companion.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_companion.offset_left = 6.0
+	_companion.offset_top = -262.0
+	_companion.offset_right = 156.0
+	_companion.offset_bottom = -92.0
+	add_child(_companion)
 
 	_preview_host = CenterContainer.new()
 	_preview_host.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -199,12 +208,13 @@ func _make_center_panel() -> Dictionary:
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 12)
 	margin.add_child(vbox)
-	return {"root": root, "vbox": vbox}
+	return {"root": root, "vbox": vbox, "panel": panel}
 
 
 func _build_pause_overlay() -> void:
 	var parts: Dictionary = _make_center_panel()
 	_pause_overlay = parts["root"] as CenterContainer
+	_pause_panel = parts.get("panel") as PanelContainer
 	var vbox: VBoxContainer = parts["vbox"] as VBoxContainer
 	add_child(_pause_overlay)
 	var title: Label = UITheme.title_label(_loc_or("paused", "Paused"))
@@ -219,6 +229,54 @@ func _build_pause_overlay() -> void:
 	_pause_menu_btn = UITheme.secondary_button(_loc_or("menu", "Menu"))
 	_pause_menu_btn.pressed.connect(Callable(self, "_on_pause_menu"))
 	vbox.add_child(_pause_menu_btn)
+
+
+func _connect_companion_signals() -> void:
+	if EventBus.has_signal("pour_started"):
+		var cbp: Callable = Callable(self, "_companion_pour")
+		if not EventBus.is_connected("pour_started", cbp):
+			EventBus.connect("pour_started", cbp)
+	if EventBus.has_signal("spill_warning"):
+		var cbw: Callable = Callable(self, "_companion_spill_warn")
+		if not EventBus.is_connected("spill_warning", cbw):
+			EventBus.connect("spill_warning", cbw)
+	if EventBus.has_signal("spilled"):
+		var cbs: Callable = Callable(self, "_companion_spilled")
+		if not EventBus.is_connected("spilled", cbs):
+			EventBus.connect("spilled", cbs)
+	if EventBus.has_signal("sculpt_burst"):
+		var cbb: Callable = Callable(self, "_companion_burst")
+		if not EventBus.is_connected("sculpt_burst", cbb):
+			EventBus.connect("sculpt_burst", cbb)
+	if EventBus.has_signal("level_won"):
+		var cbwin: Callable = Callable(self, "_companion_win")
+		if not EventBus.is_connected("level_won", cbwin):
+			EventBus.connect("level_won", cbwin)
+
+
+func _companion_react(kind: String) -> void:
+	if _companion != null:
+		_companion.react(kind)
+
+
+func _companion_pour(_src: int, _dest: int) -> void:
+	_companion_react("pour")
+
+
+func _companion_spill_warn(_tube: int) -> void:
+	_companion_react("spill")
+
+
+func _companion_spilled(_level: int, _tube: int) -> void:
+	_companion_react("spill")
+
+
+func _companion_burst(_sculpt_id: String) -> void:
+	_companion_react("burst")
+
+
+func _companion_win(_level: int) -> void:
+	_companion_react("win")
 
 
 func _connect_autoload_signals() -> void:
@@ -242,6 +300,7 @@ func _connect_autoload_signals() -> void:
 		var cb5: Callable = Callable(self, "_on_settings_changed")
 		if not SaveManager.is_connected("settings_changed", cb5):
 			SaveManager.connect("settings_changed", cb5)
+	_connect_companion_signals()
 
 
 # ---------------------------------------------------------------- level flow
@@ -269,6 +328,8 @@ func start_level(level_id: int) -> void:
 	_paused_flag = false
 	_initial_tube_count = board.tubes.size()
 	skin = str(SaveManager.get_setting("skin", "default"))
+	if _companion != null:
+		_companion.set_skin(skin)
 	if _placeholder_label != null:
 		_placeholder_label.visible = false
 	_hide_pause()
@@ -421,6 +482,7 @@ func _attempt_pour(src: int, dest: int) -> void:
 	if busy or board == null or board.failed:
 		return
 	busy = true
+	AdsManager.block_interstitial = true
 	var gen: int = _level_gen
 	var res: Dictionary = board.pour(src, dest)
 	if not bool(res.get("ok", false)):
@@ -431,6 +493,7 @@ func _attempt_pour(src: int, dest: int) -> void:
 		selected = -1
 		_sync_selection_visuals()
 		busy = false
+		AdsManager.block_interstitial = false
 		return
 	var amount: int = int(res.get("amount", 0))
 	var overflow_flag: bool = bool(res.get("overflow", false))
@@ -439,6 +502,7 @@ func _attempt_pour(src: int, dest: int) -> void:
 	EventBus.track("pour_executed", {
 		"src": src, "dest": dest, "amount": amount, "overflow": overflow_flag
 	})
+	EventBus.track("pour_started", {"src": src, "dest": dest})
 	var color_id: String = ""
 	if dest >= 0 and dest < board.tubes.size():
 		color_id = (board.tubes[dest] as TubeState).top_color()
@@ -485,6 +549,8 @@ func _attempt_pour(src: int, dest: int) -> void:
 	if dest_node != null and is_instance_valid(dest_node):
 		dest_node.bounce()
 	if overflow_flag:
+		if not failed_flag:
+			EventBus.track("spill_warning", {"tube": dest})
 		DropParticle.burst(self, dest_top_local, Color(1.0, 0.45, 0.15), 12)
 		AudioManager.play_pop()
 	elif dest >= 0 and dest < board.tubes.size():
@@ -497,6 +563,7 @@ func _attempt_pour(src: int, dest: int) -> void:
 	selected = -1
 	_sync_selection_visuals()
 	busy = false
+	AdsManager.block_interstitial = false
 	_refresh_hud()
 	if failed_flag or board.failed:
 		AudioManager.play_fail()
@@ -556,6 +623,8 @@ func _on_win() -> void:
 	_double_granted = false
 	AudioManager.play_win()
 	EventBus.track("level_win", {"level": current_level_id, "reward": reward})
+	EventBus.track("sculpt_burst", {"sculpt": sculpt_id})
+	SaveManager.record_burst()
 	level_completed.emit(current_level_id)
 
 	for i in board.tubes.size():
@@ -582,7 +651,7 @@ func _on_win() -> void:
 	_preview.set_sculpt(sculpt_id, _last_progress)
 	_preview.burst()
 	_preview.set_fake_rotation(true)
-	await get_tree().create_timer(0.9).timeout
+	await get_tree().create_timer(0.15 if _reduced() else 0.9).timeout
 	if gen != _level_gen:
 		return
 	_clear_preview()
@@ -1019,12 +1088,28 @@ func _on_clean_pressed() -> void:
 
 # ---------------------------------------------------------------- pause
 
+func _animate_panel(panel: Control) -> void:
+	if panel == null or _reduced():
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(panel):
+		return
+	panel.pivot_offset = panel.size * 0.5
+	panel.scale = Vector2(0.92, 0.92)
+	panel.modulate.a = 0.0
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(panel, "modulate:a", 1.0, 0.16)
+
+
 func _show_pause() -> void:
 	if _paused_flag:
 		return
 	_paused_flag = true
 	if _pause_overlay != null:
 		_pause_overlay.visible = true
+		_animate_panel(_pause_panel)
 	AudioManager.play_click()
 
 
@@ -1134,6 +1219,8 @@ func _on_save_changed(_arg: Variant = null) -> void:
 
 func _on_settings_changed(_arg: Variant = null) -> void:
 	skin = str(SaveManager.get_setting("skin", "default"))
+	if _companion != null:
+		_companion.set_skin(skin)
 	for node in _tube_nodes:
 		if is_instance_valid(node):
 			node.skin = skin
