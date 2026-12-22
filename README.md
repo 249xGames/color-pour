@@ -4,8 +4,6 @@ A Godot 4.8 portrait water-sort puzzle: pour layered liquids between glass
 tubes, complete levels, and burst the pure colors into a growing tile
 sculpt collection. Arabic/English UI, mock ads/IAP, procedural audio.
 
-See `AGENT_SPEC.md` for the full design/architecture decisions.
-
 ## Run
 
 Godot binary: `godot` on your `PATH`, or set `GODOT` to your local

@@ -13,9 +13,22 @@ build/
 *.keystore
 *.jks
 debug.keystore
+*.idsig
+keystore.properties
+**/keystore.properties
 
 # Android gradle export template (generated on export if needed)
 android/
+
+# AI agent / internal tooling files (never publish)
+AGENT_SPEC.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.cursor/
+.claude/
+.opencode/
 
 # Temp files (runtime save.tmp is a temp file; real saves live elsewhere)
 *.tmp
