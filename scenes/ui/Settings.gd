@@ -8,8 +8,7 @@ var _back_button: Button
 var _title_label: Label
 var _toggles: Dictionary = {}
 var _toggle_rows: Dictionary = {}
-var _lang_en_button: Button
-var _lang_ar_button: Button
+var _lang_buttons: Dictionary = {}
 var _skin_label: Label
 var _restore_button: Button
 var _reset_button: Button
@@ -142,12 +141,13 @@ func _build() -> void:
 	lang_label.name = "LangLabel"
 	lang_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lang_row.add_child(lang_label)
-	_lang_en_button = UITheme.secondary_button("EN") as Button
-	_lang_en_button.pressed.connect(func() -> void: _on_language_pressed("en"))
-	lang_row.add_child(_lang_en_button)
-	_lang_ar_button = UITheme.secondary_button("عربي") as Button
-	_lang_ar_button.pressed.connect(func() -> void: _on_language_pressed("ar"))
-	lang_row.add_child(_lang_ar_button)
+	for opt_v in [["ar", "عربي"], ["en", "EN"], ["es", "ES"], ["zh", "中文"], ["hi", "हि"]]:
+		var opt: Array = opt_v as Array
+		var code: String = str(opt[0])
+		var b: Button = UITheme.small_button(str(opt[1])) as Button
+		b.pressed.connect(Callable(self, "_on_language_pressed").bind(code))
+		lang_row.add_child(b)
+		_lang_buttons[code] = b
 	# Skin row.
 	var skin_card: PanelContainer = _card()
 	content.add_child(skin_card)
@@ -237,8 +237,10 @@ func refresh(_arg: String = "") -> void:
 	var loc: Node = get_node_or_null("/root/LocalizationManager")
 	if loc != null and loc.has_method("lang"):
 		cur_lang = str(loc.call("lang"))
-	_lang_en_button.disabled = cur_lang == "en"
-	_lang_ar_button.disabled = cur_lang == "ar"
+	for code_v in _lang_buttons.keys():
+		var lb: Button = _lang_buttons[code_v] as Button
+		if lb != null:
+			lb.disabled = str(code_v) == cur_lang
 	var skin: String = str(_get_setting("skin", "default"))
 	if skin == "":
 		skin = "default"

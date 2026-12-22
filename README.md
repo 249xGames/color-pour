@@ -8,11 +8,11 @@ See `AGENT_SPEC.md` for the full design/architecture decisions.
 
 ## Run
 
-Godot binary (this machine): `godot`
-(it is not on `PATH`; use the full path or symlink it).
+Godot binary: `godot` on your `PATH`, or set `GODOT` to your local
+binary path (e.g. `~/Apps/Godot_v4.8-stable_linux.x86_64`).
 
 ```bash
-GODOT=godot
+GODOT=/path/to/godot
 $GODOT --headless --import --path .          # first-time import
 $GODOT --path .                              # play (desktop)
 ```
@@ -47,7 +47,7 @@ ETC2/ASTC texture compression is enabled in `project.godot`.
 | Path | What |
 |---|---|
 | `core/` | Pure pour logic: palette, tube/board state, pour rules, validator + BFS solver, UI theme |
-| `autoload/` | EventBus, SaveManager, LocalizationManager, AudioManager, AdsManager (mock), IAPManager (mock) |
+| `autoload/` | EventBus, SaveManager, LocalizationManager (5 languages: EN/AR/ES/ZH/HI), AudioManager, AdsManager (mock), IAPManager (mock) |
 | `scenes/game/` | TubeNode, PourStream, DropParticle, SculptPreview, Companion (droplet buddy), Gameplay |
 | `scenes/ui/` | MainMenu, Gallery, Shop, Settings, Studio, Onboarding, Win/Fail modals |
 | `scenes/main/` | Main screen host (`main.tscn` entry point) |

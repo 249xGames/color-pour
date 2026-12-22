@@ -96,7 +96,12 @@ const EN: Dictionary = {
 	"sculpt_crown_story": "Heavy is the head that pours every color in its rightful place.",
 	"sculpt_cake_story": "One more layer, one more reason to celebrate.",
 	"studio_title": "Studio",
-	"studio_desc": "Color Pour is crafted by 249X Games and Smart — two studios, one love for juicy color puzzles. Visit us:",
+	"studio_desc": "249X Games is the game studio of SmartTeam — one team crafting light, fast mobile and PC games players love on the go. Visit us:",
+	"studio_bio": "SmartTeam is a software company founded in Khartoum in 2015, working today across Saudi Arabia and the UAE. We build the business systems, mobile apps and financial platforms companies rely on every day. 249X Games is our game studio — the same team turning small, delightful ideas into polished games: brain puzzles, chess, merge-and-casual titles and reflex arcade, with six games already on Google Play and bigger adventures in development. Color Pour is our latest little joy — pour the colors, grow the sculpt.",
+	"studio_since": "Since 2015",
+	"studio_games": "6 games on Google Play",
+	"studio_games_title": "Our Games",
+	"studio_team_line": "249X Games — our game studio",
 	"choose_language": "Choose your language",
 	"recommended": "Recommended",
 	"choose_age": "How old are you?",
@@ -197,7 +202,12 @@ const AR: Dictionary = {
 	"sculpt_crown_story": "ثقيلٌ هو الرأس الذي يسكب كل لونٍ في مكانه الصحيح.",
 	"sculpt_cake_story": "طبقة أخرى، وسببٌ آخر للاحتفال.",
 	"studio_title": "الاستوديو",
-	"studio_desc": "لعبة Color Pour من إنتاج 249X Games وSmart — فريقان وشغفٌ واحد بألغاز الألوان الممتعة. زورونا:",
+	"studio_desc": "\u200f249X Games هو استوديو الألعاب التابع لشركة SmartTeam — فريقٌ واحد يصنع ألعاب جوال وكمبيوتر خفيفة وسريعة يحبها اللاعبون أينما كانوا. زورونا:",
+	"studio_bio": "سمارت تيم شركة برمجيات تأسست في الخرطوم عام 2015، وتعمل اليوم في السعودية والإمارات. نبني أنظمة الأعمال وتطبيقات الجوال والمنصات المالية التي تعتمد عليها الشركات كل يوم. أما 249X Games فهو استوديو الألعاب لدينا — الفريق نفسه يحوّل الأفكار الصغيرة الممتعة إلى ألعاب مصقولة: ألغاز ذهنية وشطرنج ودمج وكاجوال وأركيد سرعة، بست ألعاب منشورة على Google Play ومشاريع أكبر قيد التطوير. ولعبة Color Pour هي فرحتنا الصغيرة الأحدث — اسكب الألوان وابنِ المجسّم.",
+	"studio_since": "منذ 2015",
+	"studio_games": "6 ألعاب على Google Play",
+	"studio_games_title": "ألعابنا",
+	"studio_team_line": "\u200f249X Games — استوديو الألعاب لدينا",
 	"choose_language": "اختر لغتك",
 	"recommended": "موصى به",
 	"choose_age": "كم عمرك؟",
@@ -206,6 +216,11 @@ const AR: Dictionary = {
 }
 
 var _lang: String = "en"
+var _es: Dictionary = LocES.STRINGS
+var _zh: Dictionary = LocZH.STRINGS
+var _hi: Dictionary = LocHI.STRINGS
+
+const SUPPORTED: Array[String] = ["ar", "en", "es", "zh", "hi"]
 
 
 func _ready() -> void:
@@ -213,12 +228,14 @@ func _ready() -> void:
 	var sm: Node = get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("get_setting"):
 		saved = str(sm.call("get_setting", "language", ""))
-	if saved == "ar" or saved == "en":
+	if SUPPORTED.has(saved):
 		_lang = saved
-	elif OS.get_locale().begins_with("ar"):
-		_lang = "ar"
 	else:
 		_lang = "en"
+		for code_v in SUPPORTED:
+			if OS.get_locale().begins_with(code_v):
+				_lang = code_v
+				break
 
 
 func lang() -> String:
@@ -230,7 +247,16 @@ func is_rtl() -> bool:
 
 
 func t(key: String) -> String:
-	var dict: Dictionary = AR if _lang == "ar" else EN
+	var dict: Dictionary = EN
+	match _lang:
+		"ar":
+			dict = AR
+		"es":
+			dict = _es
+		"zh":
+			dict = _zh
+		"hi":
+			dict = _hi
 	if dict.has(key):
 		return str(dict[key])
 	if EN.has(key):
@@ -239,7 +265,7 @@ func t(key: String) -> String:
 
 
 func set_language(l: String) -> void:
-	_lang = "ar" if l == "ar" else "en"
+	_lang = l if SUPPORTED.has(l) else "en"
 	var sm: Node = get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("set_setting"):
 		sm.call("set_setting", "language", _lang)

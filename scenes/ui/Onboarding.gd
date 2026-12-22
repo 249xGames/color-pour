@@ -4,16 +4,15 @@ extends Control
 
 signal completed
 
+const LANG_OPTIONS: Array = [["ar", "العربية"], ["en", "English"], ["es", "Español"], ["zh", "中文"], ["hi", "हिन्दी"]]
+
 var _built: bool = false
 var _step: int = 0
 var _detected: String = "en"
 var _chosen_lang: String = ""
 var _prompt_label: Label
 var _lang_box: VBoxContainer
-var _ar_button: Button
-var _en_button: Button
-var _ar_rec_label: Label
-var _en_rec_label: Label
+var _rec_labels: Dictionary = {}
 var _age_box: VBoxContainer
 var _age_edit: LineEdit
 var _age_error_label: Label
@@ -41,9 +40,14 @@ func _detect_lang() -> String:
 	var loc: Node = get_node_or_null("/root/LocalizationManager")
 	if loc != null and loc.has_method("lang"):
 		var v: String = str(loc.call("lang"))
-		if v == "ar" or v == "en":
-			return v
-	return "ar" if OS.get_locale().begins_with("ar") else "en"
+		for opt_v in LANG_OPTIONS:
+			if str((opt_v as Array)[0]) == v:
+				return v
+	for opt_v in LANG_OPTIONS:
+		var code: String = str((opt_v as Array)[0])
+		if OS.get_locale().begins_with(code):
+			return code
+	return "en"
 
 
 func _build() -> void:
@@ -70,20 +74,19 @@ func _build() -> void:
 	_lang_box = VBoxContainer.new()
 	_lang_box.add_theme_constant_override("separation", 8)
 	col.add_child(_lang_box)
-	_ar_button = UITheme.primary_button("العربية") as Button
-	_ar_button.custom_minimum_size = Vector2(0.0, 72.0)
-	_ar_button.pressed.connect(func() -> void: _select_language("ar"))
-	_lang_box.add_child(_ar_button)
-	_ar_rec_label = UITheme.label(_t("recommended"), 15, Color(0.72, 0.30, 0.45)) as Label
-	_ar_rec_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lang_box.add_child(_ar_rec_label)
-	_en_button = UITheme.secondary_button("English") as Button
-	_en_button.custom_minimum_size = Vector2(0.0, 72.0)
-	_en_button.pressed.connect(func() -> void: _select_language("en"))
-	_lang_box.add_child(_en_button)
-	_en_rec_label = UITheme.label(_t("recommended"), 15, Color(0.72, 0.30, 0.45)) as Label
-	_en_rec_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lang_box.add_child(_en_rec_label)
+	for opt_v in LANG_OPTIONS:
+		var opt: Array = opt_v as Array
+		var code: String = str(opt[0])
+		var caption: String = str(opt[1])
+		var b: Button = (UITheme.primary_button(caption) if code == _detected else UITheme.secondary_button(caption)) as Button
+		b.custom_minimum_size = Vector2(0.0, 58.0)
+		b.pressed.connect(Callable(self, "_select_language").bind(code))
+		_lang_box.add_child(b)
+		var rec: Label = UITheme.label(_t("recommended"), 15, Color(0.72, 0.30, 0.45)) as Label
+		rec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rec.visible = code == _detected
+		_lang_box.add_child(rec)
+		_rec_labels[code] = rec
 	_age_box = VBoxContainer.new()
 	_age_box.add_theme_constant_override("separation", 12)
 	_age_box.visible = false
@@ -116,10 +119,11 @@ func _refresh_texts(_lang: String = "") -> void:
 	if not _built:
 		_build()
 	_prompt_label.text = _t("choose_age") if _step == 1 else _t("choose_language")
-	_ar_rec_label.visible = _detected == "ar"
-	_en_rec_label.visible = _detected == "en"
-	_ar_rec_label.text = _t("recommended")
-	_en_rec_label.text = _t("recommended")
+	for code_v in _rec_labels.keys():
+		var rec_l: Label = _rec_labels[code_v] as Label
+		if rec_l != null:
+			rec_l.visible = str(code_v) == _detected
+			rec_l.text = _t("recommended")
 	_age_edit.placeholder_text = _t("age_placeholder")
 	_age_error_label.text = _t("age_invalid")
 	_age_confirm_button.text = _t("continue_")
