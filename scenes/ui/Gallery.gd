@@ -23,8 +23,11 @@ var _detail_panel: PanelContainer
 var _rotate_button: Button
 var _close_button: Button
 var _detail_sculpt_id: String = ""
+var _detail_done: bool = false
+var _detail_prog: float = 0.0
 var _rotate_on: bool = false
 var _shake_active: bool = false
+var _states_by_id: Dictionary = {}
 
 
 func _ready() -> void:
@@ -150,6 +153,15 @@ func _ignore_mouse(c: Control) -> void:
 			_ignore_mouse(cc)
 
 
+func _is_tap(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		return mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).pressed
+	return false
+
+
 func _entries() -> Array:
 	var out: Array = []
 	var metas: Array = SculptPreview.all_sculpt_metas()
@@ -218,6 +230,7 @@ func _build() -> void:
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 12)
 	scroll_box.add_child(_grid)
+
 	# Detail overlay.
 	_overlay = Control.new()
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -225,14 +238,19 @@ func _build() -> void:
 	_overlay.visible = false
 	add_child(_overlay)
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.5)
+	dim.color = Color(0.0, 0.0, 0.0, 0.52)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(event: InputEvent) -> void:
+		if _is_tap(event):
+			_close_detail()
+	)
 	_overlay.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.97), 24))
+	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.98), 24))
 	center.add_child(panel)
 	_detail_panel = panel
 	var pm := MarginContainer.new()
@@ -265,12 +283,12 @@ func _build() -> void:
 	_rotate_button.pressed.connect(_on_rotate_pressed)
 	dv.add_child(_rotate_button)
 	_close_button = UITheme.primary_button(_t("close")) as Button
-	_close_button.pressed.connect(func() -> void: _overlay.visible = false)
+	_close_button.pressed.connect(_close_detail)
 	dv.add_child(_close_button)
 
 
 func _reduced() -> bool:
-	var sm: Node = get_node_or_null("/root/SaveManager")
+	var sm: Node = _save()
 	if sm != null and sm.has_method("get_setting"):
 		return bool(sm.call("get_setting", "reduced_motion", false))
 	return false
@@ -294,7 +312,14 @@ func _animate_in(panel: Control) -> void:
 func _on_rotate_pressed() -> void:
 	_rotate_on = not _rotate_on
 	if _detail_preview != null and _detail_preview.has_method("set_fake_rotation"):
-		_detail_preview.set_fake_rotation(_rotate_on)
+		_detail_preview.set_fake_rotation(_rotate_on and not _reduced())
+
+
+func _close_detail() -> void:
+	_rotate_on = false
+	if _detail_preview != null and _detail_preview.has_method("set_fake_rotation"):
+		_detail_preview.set_fake_rotation(false)
+	_overlay.visible = false
 
 
 func _clear_children(c: Container) -> void:
@@ -307,12 +332,14 @@ func _clear_children(c: Container) -> void:
 func refresh(_lang: String = "") -> void:
 	if not _built:
 		_build()
+	_shake_active = false
 	_back_button.text = _t("back")
 	_title_label.text = _t("gallery")
 	_rotate_button.text = _t("rotate")
 	_close_button.text = _t("close")
 	_clear_children(_featured_host)
 	_clear_children(_grid)
+	_states_by_id.clear()
 	var sm: Node = _save()
 	var completed: Array = []
 	if sm != null and sm.has_method("completed_sculpts_list"):
@@ -336,7 +363,7 @@ func refresh(_lang: String = "") -> void:
 		var prog: float = 1.0 if is_done else 0.0
 		if not is_done and sm != null and sm.has_method("sculpt_progress"):
 			prog = clampf(float(sm.call("sculpt_progress", sid)), 0.0, 1.0)
-		states.append({
+		var st_dict: Dictionary = {
 			"sid": sid,
 			"name_key": str(entry.get("name_key", "")),
 			"story_key": str(entry.get("story_key", "")),
@@ -344,7 +371,9 @@ func refresh(_lang: String = "") -> void:
 			"locked": is_locked,
 			"done": is_done,
 			"prog": prog,
-		})
+		}
+		states.append(st_dict)
+		_states_by_id[sid] = st_dict
 		prev_done = is_done
 	var featured_idx: int = -1
 	if all_done and not states.is_empty():
@@ -385,6 +414,8 @@ func refresh(_lang: String = "") -> void:
 			_make_featured(sid, name_key, story_key, chapter, locked, done, prog)
 		else:
 			_make_card(sid, name_key, story_key, chapter, locked, done, prog)
+	if _overlay.visible and _detail_sculpt_id != "":
+		_update_detail_texts(_detail_sculpt_id, _detail_done, _detail_prog)
 
 
 func _make_featured(sid: String, name_key: String, story_key: String, chapter: int, locked: bool, done: bool, prog: float) -> void:
@@ -417,7 +448,7 @@ func _make_featured(sid: String, name_key: String, story_key: String, chapter: i
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
-	row.add_child(_make_progress_bar(prog, 14.0, _berry(), Color(1, 1, 1, 0.25)))
+	row.add_child(_make_progress_bar(prog, 14.0, GOLD if done else _berry(), Color(1, 1, 1, 0.25)))
 	var pct_label: Label = UITheme.label(_percent_text(prog), 16, Color.WHITE) as Label
 	pct_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(pct_label)
@@ -436,17 +467,16 @@ func _make_featured(sid: String, name_key: String, story_key: String, chapter: i
 
 func _make_card(sid: String, name_key: String, story_key: String, chapter: int, locked: bool, done: bool, prog: float) -> void:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(320.0, 340.0)
+	panel.custom_minimum_size = Vector2(300.0, 340.0)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if done:
-		panel.add_theme_stylebox_override("panel", _flat(Color(1.0, 1.0, 1.0, 0.97), 20, 3, GOLD, 16.0, 8.0, true))
+		panel.add_theme_stylebox_override("panel", _flat(Color(1.0, 1.0, 1.0, 0.97), 20, 3, GOLD, 16.0, 12.0, true))
 	else:
 		panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(1.0, 1.0, 1.0, 0.97), 20))
 	_grid.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	# Preview zone with soft backdrop; locked chip overlays the zone bottom.
 	var zone := Control.new()
 	zone.custom_minimum_size = Vector2(0, 166)
 	v.add_child(zone)
@@ -476,12 +506,12 @@ func _make_card(sid: String, name_key: String, story_key: String, chapter: int, 
 		body_text = _t("locked_hint")
 	elif story_key != "":
 		body_text = _t(story_key)
-	if body_text != "":
-		var body_label: Label = UITheme.label(body_text, 16, Color(0.45, 0.48, 0.58)) as Label
-		body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body_label.custom_minimum_size = Vector2(240.0, 0.0)
-		v.add_child(body_label)
+	var body_label: Label = UITheme.label(body_text, 16, Color(0.45, 0.48, 0.58)) as Label
+	body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body_label.custom_minimum_size = Vector2(240.0, 0.0)
+	body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body_label)
 	var fill_col: Color = GOLD if done else _berry()
 	var bar_bg: Color = Color(0.88, 0.90, 0.96)
 	v.add_child(_make_progress_bar(0.0 if locked else prog, 10.0, fill_col, bar_bg))
@@ -493,13 +523,7 @@ func _make_card(sid: String, name_key: String, story_key: String, chapter: int, 
 
 
 func _on_card_gui_input(event: InputEvent, sid: String, done: bool, prog: float, locked: bool, card: Control) -> void:
-	var pressed: bool = false
-	if event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event as InputEventMouseButton
-		pressed = mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT
-	elif event is InputEventScreenTouch:
-		pressed = (event as InputEventScreenTouch).pressed
-	if not pressed:
+	if not _is_tap(event):
 		return
 	if locked:
 		_shake(card)
@@ -508,7 +532,7 @@ func _on_card_gui_input(event: InputEvent, sid: String, done: bool, prog: float,
 
 
 func _shake(card: Control) -> void:
-	if card == null or _reduced() or _shake_active:
+	if card == null or not is_instance_valid(card) or _reduced() or _shake_active:
 		return
 	_shake_active = true
 	var base_x: float = card.position.x
@@ -516,30 +540,31 @@ func _shake(card: Control) -> void:
 	tw.tween_property(card, "position:x", base_x + 4.0, 0.03)
 	tw.tween_property(card, "position:x", base_x - 4.0, 0.05)
 	tw.tween_property(card, "position:x", base_x, 0.04)
-	tw.tween_callback(func() -> void: _shake_active = false)
+	tw.finished.connect(func() -> void: _shake_active = false)
 
 
-func _open_detail(sid: String, done: bool, prog: float) -> void:
-	_detail_sculpt_id = sid
-	_rotate_on = false
-	var name_key: String = ""
-	var story_key: String = ""
-	var chapter: int = 0
-	for e in _entries():
-		if e is Dictionary and str((e as Dictionary).get("id", "")) == sid:
-			name_key = str((e as Dictionary).get("name_key", ""))
-			story_key = str((e as Dictionary).get("story_key", ""))
-			chapter = int((e as Dictionary).get("chapter", 0))
-			break
+func _update_detail_texts(sid: String, done: bool, prog: float) -> void:
+	var st: Dictionary = _states_by_id.get(sid, {}) as Dictionary
+	var name_key: String = str(st.get("name_key", ""))
+	var story_key: String = str(st.get("story_key", ""))
+	var chapter: int = int(st.get("chapter", 0))
 	_detail_chapter.visible = chapter > 0
 	_detail_chapter.text = _chapter_text(chapter) if chapter > 0 else ""
 	_detail_name.text = _t(name_key) if name_key != "" else sid
 	_detail_status.text = _t("completed") if done else _t("in_progress") + " " + _percent_text(prog)
 	_detail_story.text = _t(story_key) if story_key != "" else ""
-	_rotate_button.visible = done
+
+
+func _open_detail(sid: String, done: bool, prog: float) -> void:
+	_detail_sculpt_id = sid
+	_detail_done = done
+	_detail_prog = clampf(prog, 0.0, 1.0)
+	_rotate_on = false
+	_update_detail_texts(sid, _detail_done, _detail_prog)
+	_rotate_button.visible = _detail_done
 	if _detail_preview != null:
 		_detail_preview.set_skin(_skin_name())
-		_detail_preview.set_sculpt(sid, 1.0 if done else prog)
+		_detail_preview.set_sculpt(sid, 1.0 if _detail_done else _detail_prog)
 		_detail_preview.set_fake_rotation(false)
 	_overlay.visible = true
 	_animate_in(_detail_panel)
