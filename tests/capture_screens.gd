@@ -17,7 +17,16 @@ func _ready() -> void:
 		var smr: Node = get_node_or_null("/root/SaveManager")
 		if smr != null and smr.has_method("set_setting"):
 			smr.call("set_setting", "reduced_motion", true)
+	if args.size() > 1 and args[1] == "onboarding":
+		_suffix = "_onb"
 	DirAccess.make_dir_recursive_absolute(_out_dir)
+	var sm0: Node = get_node_or_null("/root/SaveManager")
+	if sm0 != null and sm0.has_method("set_setting"):
+		if _suffix == "_onb":
+			sm0.call("set_setting", "onboarding_done", false)
+		else:
+			sm0.call("set_setting", "onboarding_done", true)
+			sm0.call("set_setting", "age", 25)
 	var packed: PackedScene = load("res://scenes/main/main.tscn") as PackedScene
 	if packed == null:
 		printerr("CAPTURE FAIL: cannot load main.tscn")
@@ -29,6 +38,25 @@ func _ready() -> void:
 		(main as Control).set_anchors_preset(Control.PRESET_FULL_RECT)
 	await get_tree().create_timer(0.6).timeout
 	await RenderingServer.frame_post_draw
+	if _suffix == "_onb":
+		_capture("onboarding_lang")
+		var ob: Variant = main.call("_screen", "onboarding")
+		if ob != null and ob.has_method("_select_language"):
+			ob.call("_select_language", "ar")
+			await get_tree().create_timer(0.4).timeout
+			await RenderingServer.frame_post_draw
+			_capture("onboarding_age")
+			var age_edit: Variant = ob.get("_age_edit")
+			if age_edit != null:
+				age_edit.set("text", "27")
+			if ob.has_method("_confirm_age"):
+				ob.call("_confirm_age")
+			await get_tree().create_timer(0.5).timeout
+			await RenderingServer.frame_post_draw
+			_capture("menu_after_onboarding")
+		print("CAPTURE DONE -> ", _out_dir)
+		get_tree().quit(0)
+		return
 	_capture("menu")
 	main.call("_on_play_pressed")
 	await get_tree().create_timer(0.9).timeout
@@ -61,6 +89,10 @@ func _ready() -> void:
 	await get_tree().create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	_capture("settings")
+	main.call("_show", "studio")
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture("studio")
 	if _suffix != "":
 		var sm2: Node = get_node_or_null("/root/SaveManager")
 		if sm2 != null and sm2.has_method("set_setting"):

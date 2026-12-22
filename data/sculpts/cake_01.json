@@ -1,0 +1,22 @@
+{
+  "id": "cake_01",
+  "chapter": 6,
+  "name_key": "sculpt_cake",
+  "story_key": "sculpt_cake_story",
+  "progress_per_level": 0.25,
+  "unlock_after": "crown_01",
+  "pattern": [
+    "..L..L..L...",
+    "..B..B..B...",
+    "..B..B..B...",
+    "..CCCCCCCC..",
+    "..MMMMMMMM..",
+    "..MSMSMSMS..",
+    ".SSSSSSSSSS.",
+    ".MMMMMMMMMM.",
+    ".MBMBMBMBMM.",
+    ".MMMMMMMMMM.",
+    "KKKKKKKKKKKK",
+    "............"
+  ]
+}

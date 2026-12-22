@@ -26,16 +26,40 @@ func _no_ads() -> bool:
 	return false
 
 
+## Age-based ad treatment signal for the real SDK (TODO(poing)):
+## under 13 -> child-safe, non-personalized ads; 13-17 -> teen-safe;
+## 18+ -> standard (personalized only with consent handled by the SDK).
+## The stored age itself never leaves the device; only the group is used.
+func age_group() -> String:
+	var sm: Node = get_node_or_null("/root/SaveManager")
+	var age: int = 0
+	if sm != null and sm.has_method("get_setting"):
+		age = int(sm.call("get_setting", "age", 0))
+	if age > 0 and age < 13:
+		return "child"
+	if age >= 13 and age < 18:
+		return "teen"
+	return "adult"
+
+
+func _targeting() -> Dictionary:
+	var lm: Node = get_node_or_null("/root/LocalizationManager")
+	var lang: String = "en"
+	if lm != null and lm.has_method("lang"):
+		lang = str(lm.call("lang"))
+	return {"age_group": age_group(), "lang": lang}
+
+
 func show_rewarded(placement: String) -> bool:
 	if placement == "second_chance" and _no_ads():
 		rewarded_completed.emit(placement)
-		_track("ad_rewarded_completed", {"placement": placement, "skipped_no_ads": true})
+		_track("ad_rewarded_completed", {"placement": placement, "skipped_no_ads": true, "age_group": age_group()})
 		return true
 	# TODO(poing): real rewarded load/show here; failures emit rewarded_failed.
 	if is_inside_tree():
 		await get_tree().create_timer(0.6).timeout
 	rewarded_completed.emit(placement)
-	_track("ad_rewarded_completed", {"placement": placement})
+	_track("ad_rewarded_completed", {"placement": placement, "age_group": age_group(), "lang": _targeting().get("lang", "en")})
 	return true
 
 
@@ -63,5 +87,5 @@ func maybe_show_interstitial() -> bool:
 	rounds_since_interstitial = 0
 	last_interstitial_msec = Time.get_ticks_msec()
 	interstitial_shown.emit()
-	_track("ad_interstitial_shown", {})
+	_track("ad_interstitial_shown", {"age_group": age_group()})
 	return true

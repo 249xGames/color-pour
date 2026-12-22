@@ -6,6 +6,7 @@ signal gallery_pressed
 signal shop_pressed
 signal settings_pressed
 signal no_ads_pressed
+signal studio_pressed
 
 var _coins_label: Label
 var _level_label: Label
@@ -16,6 +17,7 @@ var _gallery_button: Button
 var _shop_button: Button
 var _settings_button: Button
 var _no_ads_button: Button
+var _studio_button: Button
 var _logo_rect: TextureRect
 var _preview: SculptPreview
 var _built: bool = false
@@ -125,6 +127,10 @@ func _build() -> void:
 	_settings_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_settings_button.pressed.connect(func() -> void: settings_pressed.emit())
 	row.add_child(_settings_button)
+	_studio_button = UITheme.secondary_button(_t("studio_title")) as Button
+	_studio_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_studio_button.pressed.connect(func() -> void: studio_pressed.emit())
+	row.add_child(_studio_button)
 	col.add_child(_spacer(4.0))
 
 
@@ -170,3 +176,4 @@ func refresh(_lang: String = "") -> void:
 	_gallery_button.text = _t("gallery")
 	_shop_button.text = _t("shop")
 	_settings_button.text = _t("settings")
+	_studio_button.text = _t("studio_title")

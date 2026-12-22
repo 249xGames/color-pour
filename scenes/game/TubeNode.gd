@@ -25,6 +25,8 @@ var _lift_tween: Tween = null
 var _shake_tween: Tween = null
 var _bounce_tween: Tween = null
 var _tilt_tween: Tween = null
+var _pour_activity: float = 0.0
+var _pour_tween: Tween = null
 var _reduced_motion: bool = false
 
 
@@ -90,16 +92,19 @@ func shake() -> void:
 	_shake_tween.tween_property(self, "position:x", _base_position.x, 0.06)
 
 
-func bounce() -> void:
+func bounce(delay: float = 0.0) -> void:
 	if _reduced_motion:
 		return
-	pivot_offset = _center_pivot()
+	pivot_offset = _bottom_pivot()
 	if _bounce_tween != null and _bounce_tween.is_valid():
 		_bounce_tween.kill()
 	scale = Vector2.ONE
 	_bounce_tween = create_tween()
-	_bounce_tween.tween_property(self, "scale", Vector2(1.06, 1.06), 0.09)
-	_bounce_tween.tween_property(self, "scale", Vector2.ONE, 0.13)
+	if delay > 0.0:
+		_bounce_tween.tween_interval(delay)
+	_bounce_tween.tween_property(self, "scale", Vector2(1.07, 0.93), 0.08)
+	_bounce_tween.tween_property(self, "scale", Vector2(0.98, 1.03), 0.09)
+	_bounce_tween.tween_property(self, "scale", Vector2.ONE, 0.14)
 
 
 func set_tilt(dir: float) -> void:
@@ -112,9 +117,12 @@ func set_tilt(dir: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if (is_selected or has_overflow) and not _reduced_motion:
-		wave_phase += delta * 3.0
-		queue_redraw()
+	if _reduced_motion:
+		return
+	if display_layers.is_empty() and not has_overflow and not is_selected:
+		return
+	wave_phase += delta * 1.6
+	queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -217,7 +225,7 @@ func _draw_wave_top(r: Rect2, col: Color) -> void:
 	for s in range(steps, -1, -1):
 		var frac: float = float(s) / float(steps)
 		var x: float = r.position.x + frac * r.size.x
-		var y_off: float = sin(frac * TAU * 1.5 + wave_phase) * 3.0
+		var y_off: float = sin(frac * TAU * 1.5 + wave_phase) * 3.0 * (1.0 + _pour_activity * 1.4)
 		pts.append(Vector2(x, r.position.y + y_off))
 	draw_colored_polygon(pts, col)
 
@@ -268,6 +276,30 @@ func _style_for(col: Color, is_bottom: bool) -> StyleBoxFlat:
 		s.corner_radius_bottom_right = 12
 	_layer_styles[key] = s
 	return s
+
+
+func set_pouring(on: bool) -> void:
+	if _pour_tween != null and _pour_tween.is_valid():
+		_pour_tween.kill()
+	if _reduced_motion:
+		_pour_activity = 0.0
+		return
+	_pour_tween = create_tween()
+	_pour_tween.tween_property(self, "_pour_activity", 1.0 if on else 0.0, 0.18)
+
+
+func intro_drop(delay: float = 0.0) -> void:
+	if _reduced_motion:
+		return
+	var target: Vector2 = position
+	position = target + Vector2(0.0, -46.0)
+	modulate.a = 0.0
+	var tw: Tween = create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.set_parallel(true)
+	tw.tween_property(self, "position:y", target.y, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "modulate:a", 1.0, 0.25)
 
 
 func _read_reduced_motion() -> bool:

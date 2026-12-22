@@ -339,6 +339,10 @@ func start_level(level_id: int) -> void:
 	EventBus.track("level_start", {"level": level_id})
 	AudioManager.play_pop()
 	_layout_tubes()
+	for i in _tube_nodes.size():
+		var n: TubeNode = _tube_nodes[i] as TubeNode
+		if is_instance_valid(n):
+			n.intro_drop(float(i) * 0.06)
 	_refresh_texts()
 	_refresh_hud()
 
@@ -523,6 +527,7 @@ func _attempt_pour(src: int, dest: int) -> void:
 		var dir: float = signf(
 			dest_node.get_global_rect().get_center().x - src_node.get_global_rect().get_center().x
 		)
+		src_node.set_pouring(true)
 		src_node.set_tilt(dir)
 		if _stream != null:
 			_stream.skin = skin
@@ -539,6 +544,7 @@ func _attempt_pour(src: int, dest: int) -> void:
 			await _stream.stream_finished
 			if gen != _level_gen:
 				return
+			src_node.set_pouring(false)
 	elif overflow_flag and dest_node != null:
 		dest_top_local = _global_to_local(_top_global(dest_node))
 
@@ -638,6 +644,7 @@ func _on_win() -> void:
 					PourColorPalette.color_of(t.top_color(), skin),
 					9
 				)
+				node.bounce(float(i) * 0.07)
 	if _board_host != null:
 		var center: Vector2 = _global_to_local(_board_host.get_global_rect().get_center())
 		DropParticle.burst(self, center, PourColorPalette.color_of("berry", skin), 14)

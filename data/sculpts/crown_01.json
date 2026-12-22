@@ -1,0 +1,22 @@
+{
+  "id": "crown_01",
+  "chapter": 5,
+  "name_key": "sculpt_crown",
+  "story_key": "sculpt_crown_story",
+  "progress_per_level": 0.25,
+  "unlock_after": "cat_01",
+  "pattern": [
+    "............",
+    ".M...MM...M.",
+    ".MM..MM..MM.",
+    ".MMMMMMMMMM.",
+    ".MMBMMMMBMM.",
+    ".MMMMMMMMMM.",
+    ".MCBMMMBCMM.",
+    ".MMMMMMMMMM.",
+    ".CCCCCCCCCC.",
+    ".MMMMMMMMMM.",
+    ".MMMMMMMMMM.",
+    "............"
+  ]
+}

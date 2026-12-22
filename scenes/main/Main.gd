@@ -7,6 +7,8 @@ const PATHS: Dictionary = {
 	"gallery": "res://scenes/ui/gallery.tscn",
 	"shop": "res://scenes/ui/shop.tscn",
 	"settings": "res://scenes/ui/settings.tscn",
+	"studio": "res://scenes/ui/studio.tscn",
+	"onboarding": "res://scenes/ui/onboarding.tscn",
 }
 
 var _screens: Dictionary = {}
@@ -42,7 +44,10 @@ func _ready() -> void:
 	var sm: Node = get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_signal("save_changed"):
 		sm.connect("save_changed", Callable(self, "_on_save_changed"))
-	_show("menu")
+	var onboarded: bool = false
+	if sm != null and sm.has_method("get_setting"):
+		onboarded = bool(sm.call("get_setting", "onboarding_done", false))
+	_show("menu" if onboarded else "onboarding")
 	if loc != null and loc.has_method("apply_direction"):
 		loc.call("apply_direction", self)
 	call_deferred("_apply_safe_area")
@@ -107,10 +112,15 @@ func _connect_screens() -> void:
 			menu.connect("settings_pressed", Callable(self, "_on_settings_pressed"))
 		if menu.has_signal("no_ads_pressed"):
 			menu.connect("no_ads_pressed", Callable(self, "_on_shop_pressed"))
+		if menu.has_signal("studio_pressed"):
+			menu.connect("studio_pressed", Callable(self, "_on_studio_pressed"))
 	var game: Control = _screen("game")
 	if game != null and game.has_signal("exit_requested"):
 		game.connect("exit_requested", Callable(self, "_on_game_exit"))
-	for key in ["gallery", "shop", "settings"]:
+	var onboarding: Control = _screen("onboarding")
+	if onboarding != null and onboarding.has_signal("completed"):
+		onboarding.connect("completed", Callable(self, "_on_onboarding_completed"))
+	for key in ["gallery", "shop", "settings", "studio"]:
 		var s: Control = _screen(key)
 		if s != null and s.has_signal("back_pressed"):
 			s.connect("back_pressed", Callable(self, "_show_menu"))
@@ -145,6 +155,17 @@ func _on_settings_pressed() -> void:
 
 func _on_game_exit() -> void:
 	_show("menu")
+
+
+func _on_studio_pressed() -> void:
+	_show("studio")
+
+
+func _on_onboarding_completed() -> void:
+	_show("menu")
+	var loc2: Node = get_node_or_null("/root/LocalizationManager")
+	if loc2 != null and loc2.has_method("apply_direction"):
+		loc2.call("apply_direction", self)
 
 
 func _on_play_pressed() -> void:

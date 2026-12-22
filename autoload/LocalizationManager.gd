@@ -91,6 +91,17 @@ const EN: Dictionary = {
 	"active": "Active",
 	"tap_to_view": "Tap to view",
 	"how_to_play": "How to Play",
+	"sculpt_crown": "Crown",
+	"sculpt_cake": "Cake",
+	"sculpt_crown_story": "Heavy is the head that pours every color in its rightful place.",
+	"sculpt_cake_story": "One more layer, one more reason to celebrate.",
+	"studio_title": "Studio",
+	"studio_desc": "Color Pour is crafted by 249X Games and Smart — two studios, one love for juicy color puzzles. Visit us:",
+	"choose_language": "Choose your language",
+	"recommended": "Recommended",
+	"choose_age": "How old are you?",
+	"age_placeholder": "Age",
+	"age_invalid": "Please enter an age between 3 and 120",
 }
 
 const AR: Dictionary = {
@@ -181,6 +192,17 @@ const AR: Dictionary = {
 	"active": "نشط",
 	"tap_to_view": "انقر للعرض",
 	"how_to_play": "طريقة اللعب",
+	"sculpt_crown": "التاج",
+	"sculpt_cake": "الكعكة",
+	"sculpt_crown_story": "ثقيلٌ هو الرأس الذي يسكب كل لونٍ في مكانه الصحيح.",
+	"sculpt_cake_story": "طبقة أخرى، وسببٌ آخر للاحتفال.",
+	"studio_title": "الاستوديو",
+	"studio_desc": "لعبة Color Pour من إنتاج 249X Games وSmart — فريقان وشغفٌ واحد بألغاز الألوان الممتعة. زورونا:",
+	"choose_language": "اختر لغتك",
+	"recommended": "موصى به",
+	"choose_age": "كم عمرك؟",
+	"age_placeholder": "العمر",
+	"age_invalid": "يرجى إدخال عمر بين 3 و120",
 }
 
 var _lang: String = "en"
