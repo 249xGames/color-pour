@@ -128,6 +128,12 @@ func configure(provider_override: Variant = null) -> void:
 		call_deferred("_auto_setup")
 	if OS.is_debug_build():
 		print("[Notifications] provider=%s" % provider_name)
+		var names: Array[String] = []
+		for m in provider.get_method_list():
+			var n: String = str((m as Dictionary).get("name", ""))
+			if n.contains("permission") or n.contains("token") or n.contains("subscribe") or n.contains("init"):
+				names.append(n)
+		print("[Notifications] provider methods: %s" % [names])
 
 
 func _connect_provider_signals() -> void:
@@ -184,10 +190,18 @@ func is_enabled() -> bool:
 	return bool(_get_setting(KEY_ENABLED, true))
 
 
+## NOTE: never gate native-plugin calls on has_method() — Android plugin
+## singletons do not report their methods via Object.has_method() (verified
+## on device: provider=firebase-fcm yet has_method("has_notification_permission")
+## was false). Both providers (native + mock) implement the full surface,
+## so calls go direct, Poing-AdMob style.
 func has_permission() -> bool:
-	if provider != null and provider.has_method("has_notification_permission"):
-		return bool(provider.call("has_notification_permission"))
-	return false
+	if provider == null:
+		return false
+	var granted: bool = bool(provider.call("has_notification_permission"))
+	if OS.is_debug_build():
+		print("[Notifications] has_permission=%s (provider=%s)" % [granted, provider_name])
+	return granted
 
 
 func was_asked() -> bool:
@@ -241,6 +255,9 @@ func _onboarding_done() -> bool:
 
 
 func _auto_setup() -> void:
+	if OS.is_debug_build():
+		print("[Notifications] auto_setup enabled=%s onboarding_done=%s has_permission=%s asked=%s" % [
+			is_enabled(), _onboarding_done(), has_permission(), was_asked()])
 	if not is_enabled():
 		return
 	if not _onboarding_done():
@@ -266,6 +283,10 @@ func ensure_permission_and_subscribe(force_request: bool) -> void:
 	if not is_enabled():
 		return
 	if has_permission():
+		# Held already (granted earlier, or Android < 13): record the truth
+		# even though no dialog was shown by this build.
+		_set_setting(KEY_ASKED, true)
+		_set_setting(KEY_PERMISSION, "granted")
 		subscribe_all_topics()
 		_fetch_token()
 	elif force_request or not was_asked():
@@ -273,7 +294,7 @@ func ensure_permission_and_subscribe(force_request: bool) -> void:
 
 
 func request_permission() -> void:
-	if provider != null and provider.has_method("request_notification_permission"):
+	if provider != null:
 		provider.call("request_notification_permission")
 
 
@@ -292,21 +313,19 @@ func subscribe_all_topics() -> Array[String]:
 
 func _subscribe_topic(topic: String) -> void:
 	_pending_topic_ops[topic] = "sub"
-	if provider != null and provider.has_method("subscribe_to_topic"):
+	if provider != null:
 		provider.call("subscribe_to_topic", topic)
 
 
 func _unsubscribe_topic(topic: String) -> void:
 	_pending_topic_ops[topic] = "unsub"
-	if provider != null and provider.has_method("unsubscribe_from_topic"):
+	if provider != null:
 		provider.call("unsubscribe_from_topic", topic)
 
 
 func _fetch_token() -> void:
-	if fcm_token != "":
-		# Still refresh: tokens rotate, and onNewToken keeps us in sync.
-		pass
-	if provider != null and provider.has_method("get_token"):
+	# Always refresh: tokens rotate, and onNewToken keeps us in sync too.
+	if provider != null:
 		provider.call("get_token")
 
 
@@ -315,13 +334,13 @@ func set_enabled(enabled: bool) -> void:
 	_set_setting(KEY_ENABLED, enabled)
 	enabled_changed.emit(enabled)
 	if enabled:
-		if provider != null and provider.has_method("set_auto_init_enabled"):
+		if provider != null:
 			provider.call("set_auto_init_enabled", true)
 		ensure_permission_and_subscribe(true)
 	else:
 		for topic in subscribed_topics():
 			_unsubscribe_topic(topic)
-		if provider != null and provider.has_method("set_auto_init_enabled"):
+		if provider != null:
 			provider.call("set_auto_init_enabled", false)
 		_track("notifications_disabled", {"provider": provider_name})
 

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 13+ runtime notification permission (requested at runtime). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <!-- Godot Android plugin registration: name must match getPluginName(). -->
+        <meta-data
+            android:name="org.godotengine.plugin.v2.ColorPourNotifications"
+            android:value="sd.smart.colorpour.notifications.ColorPourNotificationsPlugin" />
+
+        <!-- FCM service: receives every push while the app process is alive. -->
+        <service
+            android:name=".ColorPourMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Defaults used by Firebase for background notification messages. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_colorpour" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/colorpour_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="colorpour_default" />
+    </application>
+</manifest>

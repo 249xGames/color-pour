@@ -25,8 +25,9 @@ signing/*
 
 addons/colorpour_notifications/README.md
 
-# Android gradle export template (generated on export if needed)
-android/
+# Android gradle export template (generated on export if needed);
+# anchored to the repo root so addons/*/android/ (plugin AARs/sources) stay trackable
+/android/
 
 # AI agent / internal tooling files (never publish)
 AGENT_SPEC.md

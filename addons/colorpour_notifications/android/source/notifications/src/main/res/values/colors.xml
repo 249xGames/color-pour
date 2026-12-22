@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand indigo #27276D (assets/branding/logo.png corner sample). -->
+    <color name="colorpour_notification">#FF27276D</color>
+</resources>

@@ -389,6 +389,8 @@ func _test_notifications() -> void:
 	nm3.ensure_permission_and_subscribe(false)
 	check(mock3.permission_requests == 0, "notifications: pre-granted flow skips request")
 	check(nm3.subscribed_topics().size() == 4, "notifications: pre-granted flow subscribes 4")
+	check(nm3.permission_state() == "granted", "notifications: pre-granted flow records granted")
+	check(nm3.was_asked(), "notifications: pre-granted flow records asked")
 
 	# Settings toggle off: unsubscribe everything + auto-init off; on again
 	# (permission still held) resubscribes.
