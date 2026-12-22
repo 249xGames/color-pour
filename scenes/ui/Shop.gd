@@ -7,7 +7,7 @@ const SKU_NO_ADS := "colorpour.no_ads"
 const SKU_PASTEL := "colorpour.skin_pastel"
 const SKU_NEON := "colorpour.skin_neon"
 const SKU_CRYSTAL := "colorpour.skin_crystal"
-const COIN_PRICES: Dictionary = {"pastel": 400, "neon": 900, "crystal": 1500}
+const COIN_PRICES: Dictionary = {"pastel": 1500, "neon": 4000, "crystal": 8000}
 
 var _built: bool = false
 var _back_button: Button
