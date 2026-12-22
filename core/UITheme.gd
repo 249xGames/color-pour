@@ -86,4 +86,8 @@ static func _flat(bg: Color, radius: int, border_width: int, border_color: Color
 	s.shadow_color = Color(0.10, 0.12, 0.18, 0.14)
 	s.shadow_size = 8
 	s.shadow_offset = Vector2(0, 3)
+	s.content_margin_left = 16.0
+	s.content_margin_right = 16.0
+	s.content_margin_top = 8.0
+	s.content_margin_bottom = 8.0
 	return s

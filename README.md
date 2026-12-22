@@ -1,0 +1,66 @@
+# Color Pour — Sculpt Burst
+
+A Godot 4.8 portrait water-sort puzzle: pour layered liquids between glass
+tubes, complete levels, and burst the pure colors into a growing tile
+sculpt collection. Arabic/English UI, mock ads/IAP, procedural audio.
+
+See `AGENT_SPEC.md` for the full design/architecture decisions.
+
+## Run
+
+Godot binary (this machine): `godot`
+(it is not on `PATH`; use the full path or symlink it).
+
+```bash
+GODOT=godot
+$GODOT --headless --import --path .          # first-time import
+$GODOT --path .                              # play (desktop)
+```
+
+## Verify
+
+```bash
+# 119 logic/level tests (BFS-solves and replays all 8 levels)
+$GODOT --headless --path . --script tests/run_tests.gd
+
+# Runtime smoke: animated pour + undo through the real tap path
+$GODOT --headless --path . res://tests/smoke_run.tscn
+
+# Main scene cold start
+$GODOT --headless --path . --quit-after 30
+```
+
+## Export Android
+
+```bash
+$GODOT --headless --path . --export-debug "Android Debug" export/colorpour-debug.apk
+$GODOT --headless --path . --export-release "Android Release AAB" export/colorpour-release.aab
+```
+
+The AAB preset uses Gradle (`android/` template, gitignored) and a local
+upload keystore under `export/` (gitignored, see `export/keystore.properties`).
+Non-Gradle presets leave min/target SDK to the export template defaults.
+ETC2/ASTC texture compression is enabled in `project.godot`.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `core/` | Pure pour logic: palette, tube/board state, pour rules, validator + BFS solver, UI theme |
+| `autoload/` | EventBus, SaveManager, LocalizationManager, AudioManager, AdsManager (mock), IAPManager (mock) |
+| `scenes/game/` | TubeNode, PourStream, DropParticle, SculptPreview, Gameplay |
+| `scenes/ui/` | MainMenu, Gallery, Shop, Settings, Win/Fail modals |
+| `scenes/main/` | Main screen host (`main.tscn` entry point) |
+| `data/levels/` | 8 JSON levels (schema v1); `data/sculpts.json` tile patterns |
+| `shaders/` | liquid_surface, glass, glow |
+| `assets/branding/` | `logo.png` artwork + generated app icons |
+| `tests/` | `run_tests.gd` (headless suite), `smoke_run.tscn` (runtime smoke) |
+
+## How to play
+
+Tap a tube to select it, tap another tube to pour. Only the top same-color
+segment moves; the destination must be empty or match on top. Pouring onto
+a full matching tube uses your 1-unit overflow tolerance — exceed it and
+you fail (watch a rewarded ad for a second chance, or retry). Boosters:
+Undo, +Tube, Clean Spill. Finish levels to grow the current sculpt
+(mug → rocket → flower → cat) in the Gallery.

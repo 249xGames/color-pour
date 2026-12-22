@@ -87,10 +87,12 @@ func _build_ui() -> void:
 
 	# Top bar.
 	var top_bar: HBoxContainer = HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 8)
+	top_bar.add_theme_constant_override("separation", 12)
 	vbox.add_child(top_bar)
 
 	_pause_btn = UITheme.small_button("☰")
+	_pause_btn.custom_minimum_size = Vector2(58.0, 52.0)
+	_pause_btn.add_theme_font_size_override("font_size", 26)
 	_pause_btn.pressed.connect(Callable(self, "_show_pause"))
 	top_bar.add_child(_pause_btn)
 
@@ -111,11 +113,13 @@ func _build_ui() -> void:
 	_sculpt_bar.custom_minimum_size = Vector2(100.0, 14.0)
 	_sculpt_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sculpt_box.add_child(_sculpt_bar)
-	_sculpt_label = UITheme.label("0%", 14, Color(0.25, 0.27, 0.35))
+	_sculpt_label = UITheme.label("0%", 16, Color(0.25, 0.27, 0.35))
 	_sculpt_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sculpt_box.add_child(_sculpt_label)
 
 	_coins_label = UITheme.label("● 0", 16, Color(0.85, 0.62, 0.10))
+	_coins_label.custom_minimum_size = Vector2(64.0, 0.0)
+	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_coins_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_bar.add_child(_coins_label)
 
@@ -145,7 +149,7 @@ func _build_ui() -> void:
 	# Booster bar.
 	var booster_bar: HBoxContainer = HBoxContainer.new()
 	booster_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	booster_bar.add_theme_constant_override("separation", 8)
+	booster_bar.add_theme_constant_override("separation", 14)
 	vbox.add_child(booster_bar)
 	_undo_btn = UITheme.secondary_button("Undo")
 	_undo_btn.pressed.connect(Callable(self, "_on_undo_pressed"))
@@ -354,11 +358,12 @@ func _layout_tubes() -> void:
 	var n: int = _tube_nodes.size()
 	var per_row: int = 4 if n > 4 else maxi(1, n)
 	var rows: int = int(ceil(float(n) / float(per_row)))
-	var tube_w: float = minf(150.0, (area.x - 40.0 * float(per_row + 1)) / float(per_row))
-	tube_w = clampf(tube_w, 64.0, 150.0)
-	var tube_h: float = clampf((area.y - 30.0 * float(rows + 1)) / float(rows), 150.0, 360.0)
-	var gap_x: float = 28.0
-	var gap_y: float = 24.0
+	var gap_x: float = 24.0
+	var gap_y: float = 28.0
+	var tube_w: float = minf(180.0, (area.x - gap_x * float(per_row - 1) - 24.0) / float(per_row))
+	tube_w = clampf(tube_w, 62.0, 180.0)
+	var max_h: float = (area.y - gap_y * float(maxi(0, rows - 1)) - 16.0) / float(rows)
+	var tube_h: float = clampf(tube_w * 2.55, 240.0, maxf(180.0, max_h))
 	var grid_h: float = float(rows) * tube_h + float(rows - 1) * gap_y
 	var start_y: float = maxf(0.0, (area.y - grid_h) * 0.5)
 	for i in n:

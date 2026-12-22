@@ -88,13 +88,13 @@ func _build() -> void:
 	_logo_rect.texture = load("res://assets/branding/logo.png") as Texture2D
 	_logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_logo_rect.custom_minimum_size = Vector2(320.0, 290.0)
+	_logo_rect.custom_minimum_size = Vector2(360.0, 320.0)
 	_logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo_center.add_child(_logo_rect)
 	var center := CenterContainer.new()
 	col.add_child(center)
 	_preview = SculptPreview.new()
-	_preview.custom_minimum_size = Vector2(340.0, 340.0)
+	_preview.custom_minimum_size = Vector2(400.0, 400.0)
 	center.add_child(_preview)
 	_level_label = UITheme.label("", 22, Color(0.85, 0.87, 1.0)) as Label
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -111,7 +111,7 @@ func _build() -> void:
 	_play_button.pressed.connect(func() -> void: play_pressed.emit())
 	col.add_child(_play_button)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 12)
 	col.add_child(row)
 	_gallery_button = UITheme.secondary_button(_t("gallery")) as Button
 	_gallery_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL

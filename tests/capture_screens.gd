@@ -43,7 +43,7 @@ func _capture(tag: String) -> void:
 	if img == null or img.is_empty():
 		printerr("CAPTURE FAIL: empty image for ", tag)
 		return
-	var vp: Vector2 = get_viewport_rect().size
+	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var prefix: String = "%dx%d" % [int(vp.x), int(vp.y)]
 	var path: String = _out_dir.path_join(prefix + "_" + tag + ".png")
 	if img.save_png(path) == OK:

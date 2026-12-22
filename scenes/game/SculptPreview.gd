@@ -132,8 +132,6 @@ func _draw() -> void:
 				continue
 			var order: int = idx
 			idx += 1
-			if order >= revealed:
-				continue
 			var center: Vector2 = origin + Vector2((float(x) + 0.5) * cell, (float(y) + 0.5) * cell)
 			var f: float = 1.0
 			if _burst_active:
@@ -143,6 +141,11 @@ func _draw() -> void:
 			var tile_size: float = cell * 0.88 * f
 			var rect: Rect2 = Rect2(center - Vector2(tile_size, tile_size) * 0.5, Vector2(tile_size, tile_size))
 			var col: Color = _color_for_char(ch)
+			if order >= revealed:
+				var ghost: Color = col
+				ghost.a = 0.10
+				draw_style_box(_style_for(ghost, cell), rect)
+				continue
 			draw_style_box(_style_for(col, cell), rect)
 			var hi: Color = col.lightened(0.35)
 			hi.a = 0.5
