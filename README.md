@@ -45,7 +45,7 @@ ETC2/ASTC texture compression is enabled in `project.godot`.
 | Path | What |
 |---|---|
 | `core/` | Pure pour logic: palette, tube/board state, pour rules, validator + BFS solver, UI theme |
-| `autoload/` | EventBus, SaveManager, LocalizationManager (5 languages: EN/AR/ES/ZH/HI), AudioManager, AdsManager (mock), IAPManager (mock) |
+| `autoload/` | EventBus, SaveManager, LocalizationManager (5 languages: EN/AR/ES/ZH/HI), AudioManager, AdsManager (Poing AdMob + mock fallback), IAPManager (mock) |
 | `scenes/game/` | TubeNode, PourStream, DropParticle, SculptPreview, Companion (droplet buddy), TutorialTour, Gameplay |
 | `scenes/ui/` | MainMenu, Gallery, Shop, Settings, Studio, Onboarding, Win/Fail modals |
 | `scenes/main/` | Main screen host (`main.tscn` entry point) |
