@@ -43,6 +43,7 @@ var _clean_btn: Button = null
 var _booster_buttons: Dictionary = {}
 var _stream: PourStream = null
 var _companion: Companion = null
+var _tutorial: TutorialTour = null
 var _pause_panel: PanelContainer = null
 var _preview_host: CenterContainer = null
 var _preview: SculptPreview = null
@@ -175,6 +176,10 @@ func _build_ui() -> void:
 	_companion.offset_right = 156.0
 	_companion.offset_bottom = -92.0
 	add_child(_companion)
+	_tutorial = TutorialTour.new()
+	_tutorial.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial.visible = false
+	add_child(_tutorial)
 
 	_preview_host = CenterContainer.new()
 	_preview_host.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -343,6 +348,8 @@ func start_level(level_id: int) -> void:
 		var n: TubeNode = _tube_nodes[i] as TubeNode
 		if is_instance_valid(n):
 			n.intro_drop(float(i) * 0.06)
+	if _tutorial != null and level_id == 1 and not bool(SaveManager.get_setting("tutorial_done", false)):
+		_tutorial.start_tour(self)
 	_refresh_texts()
 	_refresh_hud()
 
@@ -448,6 +455,8 @@ func _layout_tubes() -> void:
 # ---------------------------------------------------------------- input / pour
 
 func _on_tube_tapped(i: int) -> void:
+	if _tutorial != null and _tutorial.is_active() and _tutorial.handle_board_tap(i):
+		return
 	if busy or _paused_flag or win_handled or board == null or board.failed:
 		return
 	if i < 0 or i >= board.tubes.size():

@@ -46,7 +46,7 @@ ETC2/ASTC texture compression is enabled in `project.godot`.
 |---|---|
 | `core/` | Pure pour logic: palette, tube/board state, pour rules, validator + BFS solver, UI theme |
 | `autoload/` | EventBus, SaveManager, LocalizationManager (5 languages: EN/AR/ES/ZH/HI), AudioManager, AdsManager (mock), IAPManager (mock) |
-| `scenes/game/` | TubeNode, PourStream, DropParticle, SculptPreview, Companion (droplet buddy), Gameplay |
+| `scenes/game/` | TubeNode, PourStream, DropParticle, SculptPreview, Companion (droplet buddy), TutorialTour, Gameplay |
 | `scenes/ui/` | MainMenu, Gallery, Shop, Settings, Studio, Onboarding, Win/Fail modals |
 | `scenes/main/` | Main screen host (`main.tscn` entry point) |
 | `data/levels/` | 18 JSON levels (schema v1); `data/sculpts/` per-chapter sculpt story files (legacy `sculpts.json` fallback) |
@@ -62,3 +62,7 @@ a full matching tube uses your 1-unit overflow tolerance — exceed it and
 you fail (watch a rewarded ad for a second chance, or retry). Boosters:
 Undo, +Tube, Clean Spill. Finish levels to grow the current sculpt
 (mug → rocket → flower → cat) in the Gallery.
+
+First launch: a rich animated tour (moving spotlight highlights, speech
+bubbles, hands-on select-and-pour steps) teaches the rules once; it can
+be skipped at any time.

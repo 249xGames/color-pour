@@ -19,6 +19,8 @@ func _ready() -> void:
 			smr.call("set_setting", "reduced_motion", true)
 	if args.size() > 1 and args[1] == "onboarding":
 		_suffix = "_onb"
+	if args.size() > 1 and args[1] == "tour":
+		_suffix = "_tour"
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	var sm0: Node = get_node_or_null("/root/SaveManager")
 	if sm0 != null and sm0.has_method("set_setting"):
@@ -27,6 +29,7 @@ func _ready() -> void:
 		else:
 			sm0.call("set_setting", "onboarding_done", true)
 			sm0.call("set_setting", "age", 25)
+			sm0.call("set_setting", "tutorial_done", _suffix != "_tour")
 	var packed: PackedScene = load("res://scenes/main/main.tscn") as PackedScene
 	if packed == null:
 		printerr("CAPTURE FAIL: cannot load main.tscn")
@@ -63,6 +66,30 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	_capture("gameplay")
 	var game: Variant = main.call("_screen", "game")
+	if _suffix == "_tour" and game != null:
+		var tut: Variant = game.get("_tutorial")
+		await get_tree().create_timer(0.6).timeout
+		await RenderingServer.frame_post_draw
+		_capture("tour_welcome")
+		if tut != null and tut.has_method("_advance"):
+			tut.call("_advance")
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		_capture("tour_select")
+		game.call("_on_tube_tapped", 0)
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		_capture("tour_pour")
+		var dest_i: int = 3
+		if tut != null and tut.has_method("_find_pour_dest"):
+			dest_i = int(tut.call("_find_pour_dest"))
+		game.call("_on_tube_tapped", dest_i)
+		await get_tree().create_timer(1.4).timeout
+		await RenderingServer.frame_post_draw
+		_capture("tour_rule")
+		print("CAPTURE DONE -> ", _out_dir)
+		get_tree().quit(0)
+		return
 	if game != null and game.has_method("_on_tube_tapped"):
 		game.call("_on_tube_tapped", 0)
 		await get_tree().create_timer(0.4).timeout

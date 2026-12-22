@@ -6,6 +6,11 @@ extends Node
 
 
 func _ready() -> void:
+	var sm_s: Node = get_node_or_null("/root/SaveManager")
+	var prev_tut: bool = false
+	if sm_s != null and sm_s.has_method("get_setting"):
+		prev_tut = bool(sm_s.call("get_setting", "tutorial_done", false))
+		sm_s.call("set_setting", "tutorial_done", true)
 	var packed: PackedScene = load("res://scenes/game/gameplay.tscn") as PackedScene
 	if packed == null:
 		printerr("SMOKE FAIL: cannot load gameplay.tscn")
@@ -63,4 +68,6 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	print("SMOKE OK: undo restored board")
+	if sm_s != null and sm_s.has_method("set_setting"):
+		sm_s.call("set_setting", "tutorial_done", prev_tut)
 	get_tree().quit(0)
