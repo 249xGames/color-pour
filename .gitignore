@@ -54,3 +54,8 @@ play/
 
 
 google-services.json
+
+# Production AdMob unit IDs (local only, public repo): debug/clone builds
+# fall back to Google test units in AdsManager. Supply your own file
+# with keys "rewarded"/"interstitial" for release exports.
+data/monetization/ad_units.json
