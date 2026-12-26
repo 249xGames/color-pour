@@ -21,6 +21,7 @@ var _restore_label: Label
 var _skins_header: Label
 var _coins_pill: PanelContainer
 var _skins_box: VBoxContainer
+var _restore_requested: bool = false
 
 
 func _ready() -> void:
@@ -28,6 +29,76 @@ func _ready() -> void:
 	var loc: Node = get_node_or_null("/root/LocalizationManager")
 	if loc != null and loc.has_signal("language_changed"):
 		loc.connect("language_changed", Callable(self, "refresh"))
+	_connect_iap_signals()
+	refresh()
+	# Prices/ownership come from Play at runtime; re-query now that the
+	# shop is open in case the startup query raced ahead of this screen.
+	var iap: Node = _iap()
+	if iap != null and iap.has_method("refresh_store"):
+		iap.call("refresh_store")
+
+
+func _connect_iap_signals() -> void:
+	var iap: Node = _iap()
+	if iap == null:
+		return
+	var pairs: Array = [
+		["purchase_completed", Callable(self, "_on_iap_completed")],
+		["purchase_failed", Callable(self, "_on_iap_failed")],
+		["purchases_restored", Callable(self, "_on_iap_restored")],
+		["products_updated", Callable(self, "_on_iap_products_updated")],
+	]
+	for pair_v in pairs:
+		var pair: Array = pair_v as Array
+		var sig := StringName(str(pair[0]))
+		var cb: Callable = pair[1] as Callable
+		if iap.has_signal(sig) and not iap.is_connected(sig, cb):
+			iap.connect(sig, cb)
+
+
+func _show_status(text: String) -> void:
+	_restore_label.text = text
+	_restore_label.visible = true
+
+
+func _skin_key_for_sku(sku: String) -> String:
+	match sku:
+		SKU_PASTEL:
+			return "pastel"
+		SKU_NEON:
+			return "neon"
+		SKU_CRYSTAL:
+			return "crystal"
+	return ""
+
+
+## The ONLY grant path for store purchases: Play reported PURCHASED and
+## IAPManager acknowledged it. Selecting the bought skin happens here,
+## never on the Buy button press.
+func _on_iap_completed(sku: String) -> void:
+	var key: String = _skin_key_for_sku(sku)
+	if not key.is_empty():
+		var sm: Node = _save()
+		if sm != null and sm.has_method("set_setting"):
+			sm.call("set_setting", "skin", key)
+	_play_coin()
+	_restore_label.visible = false
+	refresh()
+
+
+func _on_iap_failed(_sku: String, _reason: String) -> void:
+	_show_status(_t("purchase_failed"))
+
+
+func _on_iap_restored(_owned: Array) -> void:
+	var was_requested: bool = _restore_requested
+	_restore_requested = false
+	refresh()
+	if was_requested:
+		_show_status(_t("purchases_restored"))
+
+
+func _on_iap_products_updated() -> void:
 	refresh()
 
 
@@ -280,36 +351,33 @@ func _on_select_skin(key: String) -> void:
 	refresh()
 
 
-func _on_buy_skin(sku: String, key: String) -> void:
+## Pressing Buy only launches the Google Play flow. The skin is
+## selected (and the entitlement shown owned) exclusively from
+## _on_iap_completed; failure/cancel surfaces via _on_iap_failed.
+func _on_buy_skin(sku: String, _key: String) -> void:
 	var iap: Node = _iap()
 	if iap == null or not iap.has_method("purchase"):
+		_show_status(_t("purchase_failed"))
 		return
-	var res: Variant = await iap.call("purchase", sku)
-	if bool(res):
-		var sm: Node = _save()
-		if sm != null and sm.has_method("set_setting"):
-			sm.call("set_setting", "skin", key)
-		_play_coin()
-		refresh()
+	iap.call("purchase", sku)
 
 
 func _on_buy_no_ads() -> void:
 	var iap: Node = _iap()
 	if iap == null or not iap.has_method("purchase"):
+		_show_status(_t("purchase_failed"))
 		return
-	var res: Variant = await iap.call("purchase", SKU_NO_ADS)
-	if bool(res):
-		_play_coin()
-		refresh()
+	iap.call("purchase", SKU_NO_ADS)
 
 
 func _on_restore_pressed() -> void:
 	var iap: Node = _iap()
+	_restore_requested = true
+	var started: bool = false
 	if iap != null and iap.has_method("restore_purchases"):
-		iap.call("restore_purchases")
-	_restore_label.text = _t("purchases_restored")
-	_restore_label.visible = true
-	refresh()
-	# refresh() rebuilds rows but keeps the restore label node; re-assert text.
-	_restore_label.text = _t("purchases_restored")
-	_restore_label.visible = true
+		started = bool(iap.call("restore_purchases"))
+	if not started:
+		_restore_requested = false
+		_show_status(_t("purchase_failed"))
+		return
+	# purchases_restored (_on_iap_restored) refreshes + shows the label.

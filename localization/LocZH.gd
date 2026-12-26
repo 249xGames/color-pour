@@ -26,6 +26,7 @@ const STRINGS: Dictionary = {
 	"no_ads_desc": "游玩时不显示任何插屏广告。",
 	"restore": "恢复购买",
 	"purchases_restored": "已恢复购买",
+	"purchase_failed": "购买失败，请重试。",
 	"sound": "音效",
 	"music": "音乐",
 	"haptics": "触觉反馈",

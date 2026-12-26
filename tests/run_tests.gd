@@ -19,6 +19,7 @@ func _init() -> void:
 	_test_solver_tiny()
 	_test_levels()
 	_test_notifications()
+	_test_iap()
 	print("SUMMARY: %d passed, %d failed" % [_passed, _failed])
 	for n: String in _failed_names:
 		print("FAILED: " + n)
@@ -321,6 +322,119 @@ func _test_levels() -> void:
 
 
 const _NM_SCRIPT := preload("res://autoload/NotificationsManager.gd")
+const _IAP_SCRIPT := preload("res://autoload/IAPManager.gd")
+
+
+func _iap_with_mock(outcome: String = "success") -> Array:
+	var mock: Variant = _IAP_SCRIPT.MockProvider.new()
+	mock.mock_outcome = outcome
+	var mgr: Variant = _IAP_SCRIPT.new()
+	# Isolate from any persisted test state: clear processed tokens and
+	# owned set, and mark state loaded so _ready-time loading is skipped.
+	mgr.set("_state_loaded", true)
+	mgr.set("_processed_tokens", {})
+	mgr.set("_owned", {})
+	mgr.configure(mock)
+	var completed: Array = []
+	var failed: Array = []
+	mgr.purchase_completed.connect(func(sku: String) -> void: completed.append(sku))
+	mgr.purchase_failed.connect(func(sku: String, reason: String) -> void: failed.append([sku, reason]))
+	mgr.initialize_store()
+	return [mgr, mock, completed, failed]
+
+
+func _test_iap() -> void:
+	# Prices come from (mock) Play product details, never hardcoded.
+	var ctx: Array = _iap_with_mock()
+	var mgr: Variant = ctx[0]
+	var mock: Variant = ctx[1]
+	var completed: Array = ctx[2]
+	var failed: Array = ctx[3]
+	check(mgr.is_configured(), "iap: mock store connects")
+	check(str(mgr.call("price_text", "colorpour.no_ads")) == "$4.99", "iap: price_text from product details")
+	check(str(mgr.call("price_text", "colorpour.unknown")) == "", "iap: unknown sku has no price")
+	check(not mgr.call("purchase", "colorpour.unknown"), "iap: unknown sku purchase rejected")
+	check(failed.size() == 1 and str((failed[0] as Array)[1]) == "unknown_product", "iap: unknown sku fails unknown_product")
+	check(completed.is_empty(), "iap: unknown sku grants nothing")
+
+	# Success: granted exactly once, only after PURCHASED + ack.
+	completed.clear()
+	failed.clear()
+	check(bool(mgr.call("purchase", "colorpour.skin_neon")), "iap: purchase flow launches")
+	check(completed.size() == 1 and String(completed[0]) == "colorpour.skin_neon", "iap: success grants once")
+	check(bool(mgr.call("is_owned", "colorpour.skin_neon")), "iap: owned after success grant")
+	check(not bool(mgr.call("purchase", "colorpour.skin_neon")), "iap: already owned rejected")
+	check(failed.size() == 1 and str((failed[0] as Array)[1]) == "already_owned", "iap: already_owned reason")
+
+	# Restore with a fresh token grants once; replaying it never re-grants.
+	completed.clear()
+	var owned_pastel: Array[String] = ["colorpour.skin_pastel"]
+	mock.mock_owned = owned_pastel
+	check(bool(mgr.call("restore_purchases")), "iap: restore query starts")
+	check(completed.size() == 1 and String(completed[0]) == "colorpour.skin_pastel", "iap: restore grants fresh token once")
+	completed.clear()
+	mgr.call("restore_purchases")
+	check(completed.is_empty(), "iap: restore replay does not double-grant")
+	check(bool(mgr.call("is_owned", "colorpour.skin_pastel")), "iap: owned after restore")
+
+	# Cancel / pending / launch-failure / ack-failure never grant.
+	for outcome_reason in [["cancel", "cancelled"], ["pending", "pending"]]:
+		var c2: Array = _iap_with_mock(str(outcome_reason[0]))
+		var m2: Variant = c2[0]
+		var done2: Array = c2[2]
+		var fail2: Array = c2[3]
+		m2.call("purchase", "colorpour.skin_crystal")
+		check(done2.is_empty(), "iap: %s grants nothing" % str(outcome_reason[0]))
+		check(fail2.size() == 1 and str((fail2[0] as Array)[1]) == str(outcome_reason[1]), "iap: %s reported" % str(outcome_reason[1]))
+		check(not bool(m2.call("is_owned", "colorpour.skin_crystal")), "iap: not owned after %s" % str(outcome_reason[0]))
+
+	var c3: Array = _iap_with_mock()
+	var mock3: Variant = c3[1]
+	mock3.mock_launch_ok = false
+	check(not bool((c3[0] as Variant).call("purchase", "colorpour.no_ads")), "iap: launch failure returns false")
+	check((c3[2] as Array).is_empty(), "iap: launch failure grants nothing")
+
+	var c4: Array = _iap_with_mock()
+	var mock4: Variant = c4[1]
+	mock4.mock_ack_ok = false
+	(c4[0] as Variant).call("purchase", "colorpour.no_ads")
+	check((c4[2] as Array).is_empty(), "iap: ack failure grants nothing")
+	check((c4[3] as Array).size() == 1 and str(((c4[3] as Array)[0] as Array)[1]) == "ack_failed", "iap: ack failure reported")
+
+	# Busy guard: a second purchase while one is in flight is rejected.
+	var c5: Array = _iap_with_mock("hold")
+	var m5: Variant = c5[0]
+	var mock5: Variant = c5[1]
+	var done5: Array = c5[2]
+	var fail5: Array = c5[3]
+	check(bool(m5.call("purchase", "colorpour.skin_pastel")), "iap: held purchase launches")
+	check(not bool(m5.call("purchase", "colorpour.no_ads")), "iap: concurrent purchase rejected")
+	check(fail5.size() == 1 and str((fail5[0] as Array)[1]) == "busy", "iap: busy reason")
+	mock5.call("complete_held_purchase")
+	check(done5.size() == 1 and String(done5[0]) == "colorpour.skin_pastel", "iap: held purchase grants on completion")
+
+	# Store unavailable (never connected): no launch, no grant.
+	var mgr6: Variant = _IAP_SCRIPT.new()
+	mgr6.set("_state_loaded", true)
+	mgr6.set("_processed_tokens", {})
+	mgr6.set("_owned", {})
+	mgr6.configure(_IAP_SCRIPT.MockProvider.new())
+	var done6: Array = []
+	mgr6.purchase_completed.connect(func(sku: String) -> void: done6.append(sku))
+	check(not bool(mgr6.call("purchase", "colorpour.no_ads")), "iap: unconnected store rejects purchase")
+	check(done6.is_empty(), "iap: unconnected store grants nothing")
+
+	# Refund reconciliation: a store-owned SKU missing from the next
+	# query is revoked (coin grants are SaveManager-side, untouched here).
+	var c7: Array = _iap_with_mock()
+	var m7: Variant = c7[0]
+	var mock7: Variant = c7[1]
+	m7.call("purchase", "colorpour.no_ads")
+	check(bool(m7.call("is_owned", "colorpour.no_ads")), "iap: owned before refund")
+	var owned_none: Array[String] = []
+	mock7.mock_owned = owned_none
+	m7.call("restore_purchases")
+	check(not bool(m7.call("is_owned", "colorpour.no_ads")), "iap: refunded store sku revoked on restore")
 
 
 func _nm_with_mock(grant_on_request: bool, already_granted: bool = false) -> Array:

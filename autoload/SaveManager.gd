@@ -25,6 +25,7 @@ func default_data() -> Dictionary:
 		"completed_sculpts": [],
 		"current_sculpt_id": "mug_01",
 		"owned_skus": [],
+		"store_owned_skus": [],
 		"settings": {
 			"music": true,
 			"sfx": true,
@@ -158,6 +159,41 @@ func grant_sku(sku: String) -> void:
 
 func owned_sku_list() -> Array:
 	return _array_of(data.get("owned_skus", [])).duplicate()
+
+
+func revoke_sku(sku: String) -> void:
+	var owned: Array = _array_of(data.get("owned_skus", []))
+	if owned.has(sku):
+		owned.erase(sku)
+		data["owned_skus"] = owned
+		persist()
+
+
+## SKUs known to be owned via the store (Play query), tracked separately
+## from coin-granted entitlements in owned_skus: reconciliation may
+## revoke a refunded store purchase without touching a coin purchase.
+func store_owned_sku_list() -> Array:
+	return _array_of(data.get("store_owned_skus", [])).duplicate()
+
+
+func owns_store_sku(sku: String) -> bool:
+	return _array_of(data.get("store_owned_skus", [])).has(sku)
+
+
+func grant_store_sku(sku: String) -> void:
+	var owned: Array = _array_of(data.get("store_owned_skus", []))
+	if not owned.has(sku):
+		owned.append(sku)
+		data["store_owned_skus"] = owned
+		persist()
+
+
+func revoke_store_sku(sku: String) -> void:
+	var owned: Array = _array_of(data.get("store_owned_skus", []))
+	if owned.has(sku):
+		owned.erase(sku)
+		data["store_owned_skus"] = owned
+		persist()
 
 
 func completed_levels() -> Array:

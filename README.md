@@ -2,7 +2,8 @@
 
 A Godot 4.8 portrait water-sort puzzle: pour layered liquids between glass
 tubes, complete levels, and burst the pure colors into a growing tile
-sculpt collection. Arabic/English UI, mock ads/IAP, procedural audio.
+sculpt collection. Arabic/English UI, AdMob ads (mock fallback off-device),
+Google Play Billing IAP, procedural audio.
 
 ## Run
 
@@ -18,11 +19,17 @@ $GODOT --path .                              # play (desktop)
 ## Verify
 
 ```bash
-# 119 logic/level tests (BFS-solves and replays all 8 levels)
+# Logic/level/IAP-mock tests (BFS-solves and replays all levels)
 $GODOT --headless --path . --script tests/run_tests.gd
 
 # Runtime smoke: animated pour + undo through the real tap path
 $GODOT --headless --path . res://tests/smoke_run.tscn
+
+# Layout regression: +Tube/Undo overlap at full grids and short boards
+$GODOT --headless --path . res://tests/layout_check.tscn
+
+# Ads/IAP gating: rewards and purchase grants only on real completion
+$GODOT --headless --path . res://tests/ads_gate_check.tscn
 
 # Main scene cold start
 $GODOT --headless --path . --quit-after 30
@@ -45,7 +52,7 @@ ETC2/ASTC texture compression is enabled in `project.godot`.
 | Path | What |
 |---|---|
 | `core/` | Pure pour logic: palette, tube/board state, pour rules, validator + BFS solver, UI theme |
-| `autoload/` | EventBus, SaveManager, LocalizationManager (5 languages: EN/AR/ES/ZH/HI), AudioManager, AdsManager (Poing AdMob + mock fallback), IAPManager (mock) |
+| `autoload/` | EventBus, SaveManager, LocalizationManager (5 languages: EN/AR/ES/ZH/HI), AudioManager, AdsManager (Poing AdMob + mock fallback), IAPManager (Google Play Billing + mock off-device) |
 | `scenes/game/` | TubeNode, PourStream, DropParticle, SculptPreview, Companion (droplet buddy), TutorialTour, Gameplay |
 | `scenes/ui/` | MainMenu, Gallery, Shop, Settings, Studio, Onboarding, Win/Fail modals |
 | `scenes/main/` | Main screen host (`main.tscn` entry point) |

@@ -26,6 +26,7 @@ const STRINGS: Dictionary = {
 	"no_ads_desc": "Juega sin anuncios intersticiales.",
 	"restore": "Restaurar compras",
 	"purchases_restored": "Compras restauradas",
+	"purchase_failed": "La compra falló. Inténtalo de nuevo.",
 	"sound": "Sonido",
 	"music": "Música",
 	"haptics": "Vibración",

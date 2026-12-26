@@ -362,9 +362,13 @@ func start_level(level_id: int) -> void:
 
 
 func _rebuild_tube_nodes() -> void:
+	# Free old nodes immediately (not queue_free): deferred freeing left
+	# dying tubes drawn over the new ones for a frame, and any caller that
+	# forgot to re-layout showed new nodes stacked at (0,0) — see _do_undo.
 	for child in _board_host.get_children():
 		if child is TubeNode:
-			child.queue_free()
+			_board_host.remove_child(child)
+			child.free()
 	_tube_nodes.clear()
 	if board == null:
 		return
@@ -374,6 +378,10 @@ func _rebuild_tube_nodes() -> void:
 		_sync_node(node, i)
 	if _placeholder_label != null:
 		_placeholder_label.visible = false
+	# Every rebuild must end laid out (callers previously had to remember;
+	# _do_undo forgot, leaving all tubes at (0,0) sized 90x260). If the
+	# host has no size yet, the resized signal re-runs this when it does.
+	_layout_tubes()
 
 
 func _make_tube_node(i: int) -> TubeNode:
@@ -439,10 +447,14 @@ func _layout_tubes() -> void:
 	var rows: int = int(ceil(float(n) / float(per_row)))
 	var gap_x: float = 24.0
 	var gap_y: float = 28.0
-	var tube_w: float = minf(180.0, (area.x - gap_x * float(per_row - 1) - 24.0) / float(per_row))
-	tube_w = clampf(tube_w, 62.0, 180.0)
-	var max_h: float = (area.y - gap_y * float(maxi(0, rows - 1)) - 16.0) / float(rows)
-	var tube_h: float = clampf(tube_w * 2.55, 240.0, maxf(180.0, max_h))
+	# Fit-to-host sizing only: no forced minimum tube size. The old
+	# clampf(..., 62/240 floors) forced tubes larger than their cell on
+	# short/narrow hosts (split-screen), spilling the last row over the
+	# HUD. The grid must always fit inside the board area.
+	var cell_w: float = maxf(10.0, (area.x - gap_x * float(per_row - 1) - 24.0) / float(per_row))
+	var cell_h: float = maxf(10.0, (area.y - gap_y * float(maxi(0, rows - 1)) - 16.0) / float(rows))
+	var tube_w: float = minf(180.0, cell_w)
+	var tube_h: float = minf(tube_w * 2.55, cell_h)
 	var grid_h: float = float(rows) * tube_h + float(rows - 1) * gap_y
 	var start_y: float = maxf(0.0, (area.y - grid_h) * 0.5)
 	for i in n:
@@ -1026,6 +1038,11 @@ func _do_undo() -> bool:
 	else:
 		_refresh_all_tubes()
 		_sync_selection_visuals()
+	# Undoing add_temp_tube pops a tube, so the count changes and the
+	# rebuild branch runs; it lays out internally now, but layout again
+	# unconditionally so a count-mismatch can never leave tubes stacked
+	# at the origin (the reported "undo makes all tubes vanish" bug).
+	_layout_tubes()
 	_update_all_locks()
 	AudioManager.play_pop()
 	EventBus.track("booster_used", {"kind": "undo"})
