@@ -28,6 +28,9 @@ var _intro_tween: Tween = null
 var _bounce_tween: Tween = null
 var _tilt_tween: Tween = null
 var _pour_activity: float = 0.0
+var _crater: float = 0.0
+var _rise_kick: float = 0.0
+var _surface_tween: Tween = null
 var _pour_tween: Tween = null
 var _reduced_motion: bool = false
 
@@ -63,10 +66,40 @@ func refresh_from_state(t: TubeState, locked: bool) -> void:
 
 
 func set_display(arr: Array) -> void:
+	var grew: bool = arr.size() > display_layers.size()
 	display_layers.clear()
 	for v in arr:
 		display_layers.append(str(v))
 	has_overflow = display_layers.size() > capacity
+	if grew:
+		_kick_surface(5.0, 0.22)
+	queue_redraw()
+
+
+## The surface springs up and settles when a unit lands, instead of snapping.
+func _kick_surface(amount: float, secs: float) -> void:
+	if _surface_tween != null and _surface_tween.is_valid():
+		_surface_tween.kill()
+	_rise_kick = amount
+	_surface_tween = create_tween()
+	_surface_tween.tween_method(_set_rise_kick, amount, 0.0, secs) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func _set_rise_kick(v: float) -> void:
+	_rise_kick = v
+	queue_redraw()
+
+
+## A stream landing here: the surface dips into a crater that closes again.
+func splash(strength: float = 1.0) -> void:
+	_crater = 12.0 * clampf(strength, 0.2, 1.6)
+	var tw: Tween = create_tween()
+	tw.tween_method(_set_crater, _crater, 0.0, 0.30).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func _set_crater(v: float) -> void:
+	_crater = v
 	queue_redraw()
 
 
@@ -162,6 +195,12 @@ func _draw() -> void:
 	var cap: int = maxi(1, capacity)
 	var cell_h: float = inner.size.y / float(cap)
 	var inner_bottom: float = inner.position.y + inner.size.y
+	if absf(rotation) > 0.5:
+		# Tipped for a pour: the liquid sits level with the ground inside the
+		# glass and pools at the mouth, instead of filling from the closed end.
+		_draw_tipped_liquid(inner, cap)
+		_draw_glass_overlay(glass)
+		return
 	for i in display_layers.size():
 		var layer_id: String = display_layers[i]
 		var col: Color = PourColorPalette.color_of(layer_id, skin)
@@ -183,6 +222,7 @@ func _draw() -> void:
 		if top_i >= cap:
 			top_col = top_col.lerp(Color(1.0, 0.35, 0.10), 0.55)
 		_draw_wave_top(top_rect, top_col.lightened(0.28))
+		_draw_meniscus(inner, top_rect, top_col)
 
 	# Glass highlight streak.
 	draw_rect(Rect2(glass.position.x + 8.0, glass.position.y + 12.0, 5.0, glass.size.y - 24.0), Color(1.0, 1.0, 1.0, 0.20))
@@ -227,8 +267,9 @@ func _draw_wave_top(r: Rect2, col: Color) -> void:
 	for s in range(steps, -1, -1):
 		var frac: float = float(s) / float(steps)
 		var x: float = r.position.x + frac * r.size.x
+		var dip: float = -_crater * exp(-pow((frac - 0.5) * 3.4, 2.0))
 		var y_off: float = sin(frac * TAU * 1.5 + wave_phase) * 3.0 * (1.0 + _pour_activity * 1.4)
-		pts.append(Vector2(x, r.position.y + y_off))
+		pts.append(Vector2(x, r.position.y - _rise_kick + y_off + dip))
 	draw_colored_polygon(pts, col)
 
 
@@ -356,3 +397,102 @@ func _center_pivot() -> Vector2:
 func _bottom_pivot() -> Vector2:
 	var s: Vector2 = size if size.x > 1.0 and size.y > 1.0 else custom_minimum_size
 	return Vector2(s.x * 0.5, s.y)
+
+
+## The liquid inside a tipped tube: the glass is rotated, the liquid is not.
+## Each layer is the well clipped to a horizontal band, so the surface stays
+## level with the ground and the fill pools at the mouth end.
+func _draw_tipped_liquid(inner: Rect2, cap: int) -> void:
+	if display_layers.is_empty():
+		return
+	var poly: PackedVector2Array = PackedVector2Array([
+		inner.position,
+		Vector2(inner.position.x + inner.size.x, inner.position.y),
+		inner.position + inner.size,
+		Vector2(inner.position.x, inner.position.y + inner.size.y),
+	])
+	var th: float = rotation
+	var lo: float = INF
+	var hi: float = -INF
+	for p: Vector2 in poly:
+		var gy: float = (p - pivot_offset).rotated(th).y
+		lo = minf(lo, gy)
+		hi = maxf(hi, gy)
+	var slab: float = (hi - lo) / float(maxi(1, cap))
+	var n: int = mini(display_layers.size(), cap)
+	for i: int in range(n):
+		var y_top: float = hi - float(i + 1) * slab
+		var y_bot: float = hi - float(i) * slab
+		var part: PackedVector2Array = _clip_band(poly, th, y_top, y_bot)
+		if part.size() >= 3:
+			draw_colored_polygon(part, PourColorPalette.color_of(display_layers[i], skin))
+	if n > 0:
+		var surf: float = hi - float(n) * slab
+		var line: PackedVector2Array = _clip_band(poly, th, surf - 1.2, surf + 1.2)
+		if line.size() >= 2:
+			var sc: Color = PourColorPalette.color_of(display_layers[n - 1], skin).lightened(0.30)
+			draw_polyline(line, sc, 2.0, true)
+
+
+## Clip a polygon to the horizontal band [y_min, y_max] as seen after rotating by
+## `th` about the pivot, in the node's own space.
+func _clip_band(poly: PackedVector2Array, th: float, y_min: float, y_max: float) -> PackedVector2Array:
+	return _clip_half(_clip_half(poly, th, y_min, true), th, y_max, false)
+
+
+func _clip_half(poly: PackedVector2Array, th: float, bound: float, keep_above: bool) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	var n: int = poly.size()
+	if n == 0:
+		return out
+	for i: int in range(n):
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % n]
+		var da: float = (a - pivot_offset).rotated(th).y - bound
+		var db: float = (b - pivot_offset).rotated(th).y - bound
+		var ina: bool = da >= 0.0 if keep_above else da <= 0.0
+		var inb: bool = db >= 0.0 if keep_above else db <= 0.0
+		if ina:
+			out.append(a)
+		if ina != inb:
+			var t: float = da / (da - db)
+			out.append(a.lerp(b, t))
+	return out
+
+
+## A thin brighter line where the liquid meets the glass, so the surface reads as
+## a meniscus rather than a cut edge.
+func _draw_meniscus(inner: Rect2, top_rect: Rect2, col: Color) -> void:
+	if top_rect.size.x <= 4.0:
+		return
+	var y: float = top_rect.position.y - _rise_kick
+	var edge: Color = col.lightened(0.35)
+	edge.a = 0.55
+	draw_line(Vector2(inner.position.x + 1.0, y + 1.5), Vector2(inner.position.x + 6.0, y - 1.5), edge, 2.0, true)
+	draw_line(
+		Vector2(inner.position.x + inner.size.x - 6.0, y - 1.5),
+		Vector2(inner.position.x + inner.size.x - 1.0, y + 1.5),
+		edge,
+		2.0,
+		true
+	)
+
+
+## Glass highlights, overflow rim, selection and lock - shared by the upright and
+## the tipped drawing paths.
+func _draw_glass_overlay(glass: Rect2) -> void:
+	draw_rect(Rect2(glass.position.x + 8.0, glass.position.y + 12.0, 5.0, glass.size.y - 24.0), Color(1.0, 1.0, 1.0, 0.20))
+	draw_rect(Rect2(glass.position.x + 15.0, glass.position.y + 12.0, 2.0, glass.size.y - 24.0), Color(1.0, 1.0, 1.0, 0.28))
+	if has_overflow:
+		var pulse: float = 0.5 + 0.5 * sin(wave_phase * 2.0)
+		draw_line(
+			Vector2(glass.position.x, glass.position.y),
+			Vector2(glass.position.x + glass.size.x, glass.position.y),
+			Color(1.0, 0.38, 0.12, 0.75 + 0.25 * pulse),
+			3.0 + 2.0 * pulse,
+			true
+		)
+	if is_selected:
+		draw_style_box(_selection_style_for(), glass.grow(2.0))
+	if is_locked_now:
+		_draw_lock(glass)

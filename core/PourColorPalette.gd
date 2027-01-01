@@ -4,6 +4,15 @@ extends RefCounted
 
 const IDS: Array[String] = ["berry", "mango", "mint", "caramel", "grape", "lemon", "sky", "coral"]
 const UNKNOWN_COLOR: Color = Color(0.55, 0.55, 0.58)
+## How thick a colour pours. 1.0 is the house fluid: a slow, continuous rope that
+## does not break up. "sky" is the one watery colour: it thins as it falls, breaks
+## into droplets over a long drop and throws a bigger splash.
+const VISCOSITY: Dictionary = {"sky": 0.15}
+const GEL_VISCOSITY: float = 1.0
+
+
+static func viscosity_of(id: String) -> float:
+	return float(VISCOSITY.get(id, GEL_VISCOSITY))
 
 
 static func is_known(id: String) -> bool:

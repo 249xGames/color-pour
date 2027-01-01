@@ -629,7 +629,11 @@ func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: Str
 	)
 	# The lip holds above the target's mouth and off to the side of it, so the
 	# stream is what crosses the gap and the two tubes never look joined.
-	var want: Vector2 = mouth + Vector2(-34.0 if from_right else 34.0, -92.0)
+	# A watery colour is held higher, so its stream has the drop it needs to thin
+	# and break up; the house gel pours from close in, a slow rope.
+	var visc_hold: float = PourColorPalette.viscosity_of(color_id)
+	var hold_up: float = 92.0 + (1.0 - visc_hold) * 150.0
+	var want: Vector2 = mouth + Vector2(-34.0 if from_right else 34.0, -hold_up)
 	var pivot: Vector2 = src_node.pivot_offset
 	var hold: Vector2 = want - pivot - (lip_local - pivot).rotated(th) * k
 	var off_board: Vector2 = hold + Vector2(300.0 if from_right else -300.0, -40.0)
@@ -669,8 +673,17 @@ func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: Str
 			_global_to_stream_local((lip + to_global) * 0.5)
 		)
 		AudioManager.play_pour(amount, color_id)
-	if not reduced:
-		DropParticle.burst(self, _global_to_local(to_global), PourColorPalette.color_of(color_id, skin), 5)
+	if not reduced and is_instance_valid(dest_node):
+		# The splash belongs where the stream meets the surface, and a watery
+		# colour throws a bigger crown than the house gel.
+		var visc: float = PourColorPalette.viscosity_of(color_id)
+		dest_node.splash(1.35 if visc < 0.5 else 0.75)
+		DropParticle.burst(
+			self,
+			_global_to_local(to_global),
+			PourColorPalette.color_of(color_id, skin),
+			11 if visc < 0.5 else 4
+		)
 
 	var stream_len: float = 0.08 if reduced else stream_time
 	var step: float = stream_len / float(maxi(1, amount))
@@ -689,7 +702,13 @@ func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: Str
 			filled.append(color_id)
 		dest_node.set_display(filled)
 		if not reduced and kk == maxi(1, amount):
-			DropParticle.burst(self, _global_to_local(to_global), PourColorPalette.color_of(color_id, skin), 4)
+			var visc2: float = PourColorPalette.viscosity_of(color_id)
+			DropParticle.burst(
+				self,
+				_global_to_local(to_global),
+				PourColorPalette.color_of(color_id, skin),
+				6 if visc2 < 0.5 else 3
+			)
 
 	src_node.set_pouring(false)
 	if reduced:
