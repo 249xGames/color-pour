@@ -25,7 +25,7 @@ func _ready() -> void:
 	var nodes: Array = game.get("_tube_nodes")
 	# Longest legal pour: a source low on the board into a target high up.
 	var best: Array = [-1, -1]
-	var best_span: float = -1.0
+	var best_low: float = -1.0
 	for i: int in range(tubes.size()):
 		for j: int in range(tubes.size()):
 			if i == j:
@@ -35,9 +35,11 @@ func _ready() -> void:
 				continue
 			var a: Control = nodes[i] as Control
 			var b: Control = nodes[j] as Control
-			var span: float = absf(a.position.x - b.position.x) + absf(a.position.y - b.position.y)
-			if span > best_span:
-				best_span = span
+			# Prefer a target low on the board: the pouring tube then has room
+			# above it to be seen, the way the genre holds it.
+			var low: float = b.position.y
+			if low > best_low:
+				best_low = low
 				best = [i, j]
 	if int(best[0]) < 0:
 		printerr("RECORD FAIL: no pour available")
@@ -47,5 +49,5 @@ func _ready() -> void:
 	await get_tree().create_timer(0.8).timeout
 	game.call("_on_tube_tapped", int(best[1]))
 	await get_tree().create_timer(3.2).timeout
-	print("RECORD DONE src=%d dst=%d span=%.0f" % [int(best[0]), int(best[1]), best_span])
+	print("RECORD DONE src=%d dst=%d target_y=%.0f" % [int(best[0]), int(best[1]), best_low])
 	get_tree().quit(0)

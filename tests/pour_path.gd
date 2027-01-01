@@ -10,6 +10,7 @@ var _pours: int = 0
 var _frames: int = 0
 var _worst: int = 0
 var _rose: int = 0
+var _touched_target: bool = false
 
 
 func _ready() -> void:
@@ -74,6 +75,8 @@ func _top_row_y(nodes: Array) -> float:
 
 
 func _play_and_watch(game: Node, src: int, dst: int) -> void:
+	var dest: Control = (game.get("_tube_nodes") as Array)[dst] as Control
+	_touched_target = false
 	var nodes: Array = game.get("_tube_nodes")
 	var watched: Control = nodes[src] as Control
 	var start_pos: Vector2 = watched.position
