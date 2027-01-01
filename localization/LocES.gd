@@ -4,6 +4,7 @@ const STRINGS: Dictionary = {
 	"play": "Jugar",
 	"level": "Nivel",
 	"level_num": "Nivel %d",
+	"endless_toast": "Rondas infinitas: cada nivel a partir de aquí se genera para ti.",
 	"next": "Siguiente",
 	"retry": "Reintentar",
 	"menu": "Menú",

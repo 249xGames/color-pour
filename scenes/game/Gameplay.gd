@@ -357,6 +357,9 @@ func start_level(level_id: int) -> void:
 			n.intro_drop(float(i) * 0.06)
 	if _tutorial != null and level_id == 1 and not bool(SaveManager.get_setting("tutorial_done", false)):
 		_tutorial.start_tour(self)
+	if level_id == LevelLoader.last_authored_id() + 1:
+		# First generated level: tell the player the run continues for good.
+		_toast(_loc_or("endless_toast", "Endless rounds: every level from here is generated for you."))
 	_refresh_texts()
 	_refresh_hud()
 
@@ -525,9 +528,12 @@ func _attempt_pour(src: int, dest: int) -> void:
 		_shake_tube(dest)
 		AudioManager.play_error()
 		_toast(_loc_or("reason_" + reason, _loc("reason_overflow")))
-		selected = -1
-		_sync_selection_visuals()
-		busy = false
+		# A wrong target is not a wrong source: keep the pour source selected so
+		# the player can pick another tube instead of tapping it again. Only
+		# drop the selection when the source itself cannot pour.
+		if reason != "color_mismatch" and reason != "target_locked":
+			selected = -1
+			_sync_selection_visuals()
 		AdsManager.block_interstitial = false
 		return
 	var amount: int = int(res.get("amount", 0))
@@ -1222,7 +1228,8 @@ func _current_sculpt_id() -> String:
 func _refresh_texts() -> void:
 	if _level_label != null:
 		if current_level_id > 0:
-			_level_label.text = _loc("level") + " " + str(current_level_id)
+			var suffix: String = " ∞" if LevelLoader.is_generated(current_level_id) else ""
+			_level_label.text = _loc("level") + " " + str(current_level_id) + suffix
 		else:
 			_level_label.text = "Color Pour"
 	if _placeholder_label != null:

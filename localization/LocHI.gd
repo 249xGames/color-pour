@@ -6,6 +6,7 @@ const STRINGS: Dictionary = {
 	"play": "खेलें",
 	"level": "स्तर",
 	"level_num": "स्तर %d",
+	"endless_toast": "अनंत राउंड: यहाँ से हर स्तर आपके लिए अपने आप बनाया जाता है।",
 	"next": "अगला",
 	"retry": "पुनः प्रयास करें",
 	"menu": "मेनू",

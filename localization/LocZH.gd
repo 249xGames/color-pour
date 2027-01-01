@@ -4,6 +4,7 @@ const STRINGS: Dictionary = {
 	"play": "开始",
 	"level": "关卡",
 	"level_num": "关卡 %d",
+	"endless_toast": "无尽关卡：从这里开始的每一关都会为你自动生成。",
 	"next": "下一步",
 	"retry": "重试",
 	"menu": "菜单",

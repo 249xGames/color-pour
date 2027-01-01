@@ -19,6 +19,7 @@ func _init() -> void:
 	_test_solver_tiny()
 	_test_levels()
 	_test_endless()
+	_test_localization()
 	_test_notifications()
 	_test_iap()
 	print("SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -424,6 +425,29 @@ func _test_endless() -> void:
 	check(loaded.get("tubes", []) == LevelLoader.load_level(19).get("tubes", []), "endless: loader repeats the same board")
 
 
+func _test_localization() -> void:
+	# Every language must carry the same keys: a string added to one table and
+	# missed in another silently falls back to English at runtime.
+	var en: Dictionary = _LOC_SCRIPT.EN
+	var ar: Dictionary = _LOC_SCRIPT.AR
+	var tables: Dictionary = {"ar": ar, "es": LocES.STRINGS, "zh": LocZH.STRINGS, "hi": LocHI.STRINGS}
+	check(en.has("endless_toast"), "loc: endless notice exists in en")
+	var same: bool = true
+	for lang: String in tables.keys():
+		var tbl: Dictionary = tables[lang]
+		for k: Variant in en.keys():
+			if not tbl.has(k):
+				same = false
+				print("  %s missing key %s" % [lang, str(k)])
+		for k2: Variant in tbl.keys():
+			if not en.has(k2):
+				same = false
+				print("  %s has extra key %s" % [lang, str(k2)])
+	check(same, "loc: all five languages carry the same keys")
+	for lang2: String in ["ar", "es", "zh", "hi"]:
+		check(str((tables[lang2] as Dictionary).get("endless_toast", "")) != "", "loc: endless notice translated in " + lang2)
+
+
 func _level_mix(level: Dictionary) -> float:
 	var layers: Array = []
 	for t_v: Variant in (level.get("tubes", []) as Array):
@@ -431,6 +455,7 @@ func _level_mix(level: Dictionary) -> float:
 	return float(LevelGenerator.board_stats(layers, 4)["mix"])
 
 
+const _LOC_SCRIPT := preload("res://autoload/LocalizationManager.gd")
 const _NM_SCRIPT := preload("res://autoload/NotificationsManager.gd")
 const _IAP_SCRIPT := preload("res://autoload/IAPManager.gd")
 
