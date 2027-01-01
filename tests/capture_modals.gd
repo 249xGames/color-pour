@@ -40,7 +40,13 @@ func _ready() -> void:
 	game.call("_show_fail", "overflow")
 	await get_tree().create_timer(0.6).timeout
 	await RenderingServer.frame_post_draw
-	_capture("%s_fail" % _lang)
+	_capture("%s_fail_ad" % _lang)
+	var modal: Variant = game.get("_fail_modal")
+	if modal != null and modal.has_method("set_second_chance_free"):
+		modal.call("set_second_chance_free", true)
+		await get_tree().create_timer(0.3).timeout
+		await RenderingServer.frame_post_draw
+		_capture("%s_fail_free" % _lang)
 	print("CAPTURE DONE -> ", _out)
 	get_tree().quit(0)
 
