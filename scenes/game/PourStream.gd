@@ -85,6 +85,9 @@ func _width_at(t: float) -> float:
 
 
 func _curve_point(t: float) -> Vector2:
-	var mid: Vector2 = (from_pos + to_pos) * 0.5 + Vector2(0.0, -120.0)
+	# The arc height follows the distance: a fixed bow that suited a pour from
+	# across the board threw a short pour up over the HUD.
+	var bow: float = clampf(from_pos.distance_to(to_pos) * 0.30, 10.0, 120.0)
+	var mid: Vector2 = (from_pos + to_pos) * 0.5 + Vector2(0.0, -bow)
 	var u: float = 1.0 - t
 	return u * u * from_pos + 2.0 * u * t * mid + t * t * to_pos
