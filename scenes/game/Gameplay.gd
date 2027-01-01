@@ -593,64 +593,51 @@ func _attempt_pour(src: int, dest: int) -> void:
 		_on_win()
 
 
-## A pour the player can read as a pour: the source tube lifts off the board,
-## travels to the target, tips over it, the liquid leaves the source and lands
-## in the target a unit at a time, then the tube goes back to its slot.
+## A pour the player can read as a pour, without the source tube ever crossing
+## another tube's glass. The grid is dense (24 px between columns, 28 px
+## between rows), so a tube that travels to its target necessarily passes over
+## or through the tubes in between, which reads as sticking to the board. So
+## the tube stays in its own cell: it lifts inside its slot, the stream carries
+## the distance, the liquid leaves the source and lands in the target one unit
+## at a time, and the tube settles back.
 ## The board has already applied the move, so this is decoration: every await
-## re-checks the level generation and the node, and the display is resynced
-## from the board afterwards, so a restart can never leave a tube stranded.
+## re-checks the level generation and the node, the display is resynced from
+## the board afterwards, and `busy` spans the whole animation so a fast second
+## tap cannot double-apply.
 func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: String, amount: int, gen: int) -> void:
 	var reduced: bool = _reduced()
 	var base: Vector2 = src_node.position
 	var dir: float = signf(dest_node.get_global_rect().get_center().x - src_node.get_global_rect().get_center().x)
 	if is_zero_approx(dir):
 		dir = 1.0
-	# Long trips across a full 12-tube grid get a little more time, so the
-	# travel stays readable instead of snapping.
-	var span: float = absf(dest_node.position.x - base.x) + absf(dest_node.position.y - base.y)
-	var travel: float = clampf(0.12 + span / 3600.0, 0.12, 0.26)
-	var tilt: float = 0.13
+	# 22 px is inside the 28 px row gap, so the lifted tube never reaches the
+	# tube above it; the slot itself is restored from the layout at the end.
+	var lift: float = 0.0 if reduced else clampf(base.y, 0.0, 22.0)
+	var lift_time: float = 0.12
 	var stream_time: float = 0.34
-	var hover: Vector2 = Vector2(
-		dest_node.position.x + dest_node.size.x * 0.5 - src_node.size.x * 0.5 - dir * src_node.size.x * 0.45,
-		dest_node.position.y - src_node.size.y * 0.70
-	)
-	hover.x = clampf(hover.x, 0.0, maxf(0.0, _board_host.size.x - src_node.size.x))
-	hover.y = clampf(hover.y, 0.0, maxf(0.0, _board_host.size.y - src_node.size.y * 0.4))
 	var dest_before: Array = []
 	dest_before.append_array(dest_node.display_layers)
 
 	src_node.set_selected(false)
-	src_node.z_index = 10
 	src_node.set_pouring(true)
-	if reduced:
-		src_node.position = hover
-		src_node.rotation = dir * 0.38
-	else:
-		# Travel upright, then tip over the target: a tube that tips while it
-		# flies reads as a glitch, not as a pour.
-		var tw: Tween = create_tween()
-		tw.tween_property(src_node, "position", hover, travel).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		await tw.finished
-		if gen != _level_gen or not is_instance_valid(src_node) or not is_instance_valid(dest_node):
-			return
-		var tip: Tween = create_tween()
-		tip.tween_property(src_node, "rotation", dir * 0.38, tilt).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		await tip.finished
+	if lift > 0.5:
+		var up: Tween = create_tween()
+		up.tween_property(src_node, "position", base - Vector2(0.0, lift), lift_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		await up.finished
 		if gen != _level_gen or not is_instance_valid(src_node) or not is_instance_valid(dest_node):
 			return
 
-	# The spout follows the tube's own transform, so the stream stays attached
-	# however far the tube travelled and however far it tipped.
-	var spout: Vector2 = src_node.get_global_transform() * Vector2(src_node.size.x * 0.5 + dir * 10.0, 10.0)
+	# The stream leaves the lip on the side facing the target and draws above
+	# the board, so it crosses other tubes as liquid in the air, not as glass.
+	var lip: Vector2 = src_node.get_global_transform() * Vector2(
+		src_node.size.x * 0.5 + dir * (src_node.size.x * 0.5 - 10.0), 10.0
+	)
 	var to_global: Vector2 = _top_global(dest_node)
 	if _stream != null:
 		_stream.skin = skin
-		# The carried tube draws above the board; the liquid has to draw above
-		# the tube, or a short pour hides behind its own glass.
 		_stream.z_index = 20
 		_stream.play(
-			_global_to_stream_local(spout),
+			_global_to_stream_local(lip),
 			_global_to_stream_local(to_global),
 			color_id,
 			reduced
@@ -675,19 +662,13 @@ func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: Str
 		dest_node.set_display(filled)
 
 	src_node.set_pouring(false)
-	if reduced:
-		src_node.position = base
-		src_node.rotation = 0.0
-	else:
-		var back: Tween = create_tween()
-		back.set_parallel(true)
-		back.tween_property(src_node, "position", base, travel).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		back.tween_property(src_node, "rotation", 0.0, tilt).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		await back.finished
+	if lift > 0.5:
+		var down: Tween = create_tween()
+		down.tween_property(src_node, "position", base, lift_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		await down.finished
 	if is_instance_valid(src_node):
 		src_node.z_index = 0
-	# Layout is the source of truth for slots: after a resize mid-pour the
-	# tube must still land in its own cell.
+	# Layout is the source of truth for slots.
 	_layout_tubes()
 
 
