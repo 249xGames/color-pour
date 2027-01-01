@@ -11,6 +11,9 @@ var stream_color: Color = Color(1.0, 0.4, 0.6)
 var progress: float = 0.0
 var skin: String = "default"
 var duration: float = 0.34
+## Optional explicit control point (stream-local). When set, the stream follows
+## the lip's arc through it instead of a fixed bow.
+var control: Vector2 = Vector2.INF
 var speed: float = 0.34
 var reduced_motion: bool = false
 
@@ -25,9 +28,10 @@ func _ready() -> void:
 	visible = false
 
 
-func play(from_p: Vector2, to_p: Vector2, color_id: String, reduced: bool = false) -> void:
+func play(from_p: Vector2, to_p: Vector2, color_id: String, reduced: bool = false, p_control: Vector2 = Vector2.INF) -> void:
 	from_pos = from_p
 	to_pos = to_p
+	control = p_control
 	stream_color = PourColorPalette.color_of(color_id, skin)
 	reduced_motion = reduced
 	duration = 0.08 if reduced else 0.34
@@ -85,9 +89,10 @@ func _width_at(t: float) -> float:
 
 
 func _curve_point(t: float) -> Vector2:
-	# The arc height follows the distance: a fixed bow that suited a pour from
-	# across the board threw a short pour up over the HUD.
-	var bow: float = clampf(from_pos.distance_to(to_pos) * 0.30, 10.0, 120.0)
-	var mid: Vector2 = (from_pos + to_pos) * 0.5 + Vector2(0.0, -bow)
+	var mid: Vector2 = control
+	if mid == Vector2.INF:
+		# Fallback bow when the caller does not route the arc itself.
+		var bow: float = clampf(from_pos.distance_to(to_pos) * 0.30, 10.0, 200.0)
+		mid = (from_pos + to_pos) * 0.5 + Vector2(0.0, -bow)
 	var u: float = 1.0 - t
 	return u * u * from_pos + 2.0 * u * t * mid + t * t * to_pos

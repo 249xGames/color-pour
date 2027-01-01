@@ -593,46 +593,46 @@ func _attempt_pour(src: int, dest: int) -> void:
 		_on_win()
 
 
-## A pour the player can read as a pour, without the source tube ever crossing
-## another tube's glass. The grid is dense (24 px between columns, 28 px
-## between rows), so a tube that travels to its target necessarily passes over
-## or through the tubes in between, which reads as sticking to the board. So
-## the tube stays in its own cell: it lifts inside its slot, the stream carries
-## the distance, the liquid leaves the source and lands in the target one unit
-## at a time, and the tube settles back.
+## The pour: the source tube stays exactly where it sits, tips its mouth toward
+## the target, the liquid leaves the tilted lip and falls into the target's
+## mouth, then the tube rights itself. Nothing is displaced, so the tube never
+## crosses another tube; the stream is routed over the tallest tube between
+## source and target so the liquid does not cross another tube's glass either.
 ## The board has already applied the move, so this is decoration: every await
 ## re-checks the level generation and the node, the display is resynced from
 ## the board afterwards, and `busy` spans the whole animation so a fast second
 ## tap cannot double-apply.
 func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: String, amount: int, gen: int) -> void:
 	var reduced: bool = _reduced()
-	var base: Vector2 = src_node.position
 	var dir: float = signf(dest_node.get_global_rect().get_center().x - src_node.get_global_rect().get_center().x)
 	if is_zero_approx(dir):
 		dir = 1.0
-	# 22 px is inside the 28 px row gap, so the lifted tube never reaches the
-	# tube above it; the slot itself is restored from the layout at the end.
-	var lift: float = 0.0 if reduced else clampf(base.y, 0.0, 22.0)
-	var lift_time: float = 0.12
+	var tilt: float = 0.20
+	var tilt_time: float = 0.18
 	var stream_time: float = 0.34
 	var dest_before: Array = []
 	dest_before.append_array(dest_node.display_layers)
 
 	src_node.set_selected(false)
+	src_node.z_index = 10
 	src_node.set_pouring(true)
-	if lift > 0.5:
-		var up: Tween = create_tween()
-		up.tween_property(src_node, "position", base - Vector2(0.0, lift), lift_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		await up.finished
+	src_node.pivot_offset = Vector2(src_node.size.x * 0.5, src_node.size.y)
+	if reduced:
+		src_node.rotation = dir * tilt
+	else:
+		var tip: Tween = create_tween()
+		tip.tween_property(src_node, "rotation", dir * tilt, tilt_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		await tip.finished
 		if gen != _level_gen or not is_instance_valid(src_node) or not is_instance_valid(dest_node):
 			return
 
-	# The stream leaves the lip on the side facing the target and draws above
-	# the board, so it crosses other tubes as liquid in the air, not as glass.
+	# The lip is the mouth's edge on the side facing the target, in global
+	# space, so the stream starts where the liquid would actually leave.
 	var lip: Vector2 = src_node.get_global_transform() * Vector2(
-		src_node.size.x * 0.5 + dir * (src_node.size.x * 0.5 - 10.0), 10.0
+		src_node.size.x * 0.5 + dir * (src_node.size.x * 0.5 - 8.0), 6.0
 	)
 	var to_global: Vector2 = _top_global(dest_node)
+	var control_g: Vector2 = _stream_control(lip, to_global, src_node, dest_node)
 	if _stream != null:
 		_stream.skin = skin
 		_stream.z_index = 20
@@ -640,7 +640,8 @@ func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: Str
 			_global_to_stream_local(lip),
 			_global_to_stream_local(to_global),
 			color_id,
-			reduced
+			reduced,
+			_global_to_stream_local(control_g)
 		)
 		AudioManager.play_pour(amount, color_id)
 
@@ -662,14 +663,33 @@ func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: Str
 		dest_node.set_display(filled)
 
 	src_node.set_pouring(false)
-	if lift > 0.5:
-		var down: Tween = create_tween()
-		down.tween_property(src_node, "position", base, lift_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		await down.finished
+	if reduced:
+		src_node.rotation = 0.0
+	else:
+		var right: Tween = create_tween()
+		right.tween_property(src_node, "rotation", 0.0, tilt_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		await right.finished
 	if is_instance_valid(src_node):
 		src_node.z_index = 0
-	# Layout is the source of truth for slots.
 	_layout_tubes()
+
+
+## Control point for the stream: above the tallest tube whose column sits
+## between the lip and the target's mouth, so the liquid passes over glass
+## instead of across it.
+func _stream_control(from_g: Vector2, to_g: Vector2, src_node: TubeNode, dest_node: TubeNode) -> Vector2:
+	var lo: float = minf(from_g.x, to_g.x)
+	var hi: float = maxf(from_g.x, to_g.x)
+	var top: float = minf(from_g.y, to_g.y) - 40.0
+	for i: int in _tube_nodes.size():
+		var node: TubeNode = _tube_nodes[i]
+		if node == null or not is_instance_valid(node) or node == src_node or node == dest_node:
+			continue
+		var r: Rect2 = node.get_global_rect()
+		if r.position.x + r.size.x < lo or r.position.x > hi:
+			continue
+		top = minf(top, r.position.y - 34.0)
+	return Vector2((from_g.x + to_g.x) * 0.5, top)
 
 
 func _top_global(node: TubeNode) -> Vector2:

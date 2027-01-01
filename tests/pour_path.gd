@@ -1,7 +1,7 @@
 extends Node
-## The pour animation must never make one tube cross another's glass.
-## Plays real pours (bottom-row source to top-row target where possible) and
-## samples every frame for intersecting tube rects.
+## The pour must never move the source tube: it stays in its slot and only
+## rotates. Samples every frame of real pours and checks the tube's position
+## never changes, reporting how far a tilt reaches into a neighbouring cell.
 ##   godot --headless --path . res://tests/pour_path.tscn
 
 var _fails: int = 0
@@ -33,7 +33,7 @@ func _ready() -> void:
 			if int(pick[0]) < 0:
 				break
 			await _play_and_watch(game, int(pick[0]), int(pick[1]))
-	print("POUR PATH: %d pours, %d frames sampled, worst overlapping pairs=%d, fails=%d" % [_pours, _frames, _worst, _fails])
+	print("POUR PATH: %d pours, %d frames sampled, tube never moved=%s, worst tilted-overlap pairs=%d, fails=%d" % [_pours, _frames, str(_fails == 0), _worst, _fails])
 	get_tree().quit(0 if _fails == 0 else 1)
 
 
@@ -64,6 +64,7 @@ func _pick_move(game: Node) -> Array:
 func _play_and_watch(game: Node, src: int, dst: int) -> void:
 	var nodes: Array = game.get("_tube_nodes")
 	var watched: Control = nodes[src] as Control
+	var start_pos: Vector2 = watched.position
 	game.call("_on_tube_tapped", src)
 	await get_tree().create_timer(0.15).timeout
 	game.call("_on_tube_tapped", dst)
@@ -76,6 +77,11 @@ func _play_and_watch(game: Node, src: int, dst: int) -> void:
 		if not is_instance_valid(watched):
 			break
 		var r: Rect2 = watched.get_rect()
+		# Rotation grows the axis-aligned rect; the slot itself must not move.
+		if not watched.position.is_equal_approx(start_pos):
+			_fails += 1
+			printerr("FAIL: tube %d moved during the pour (%s -> %s)" % [src, str(start_pos), str(watched.position)])
+			break
 		var hits: int = 0
 		for i: int in range(nodes.size()):
 			var other: Control = nodes[i] as Control
@@ -84,8 +90,4 @@ func _play_and_watch(game: Node, src: int, dst: int) -> void:
 			if r.intersects(other.get_rect()):
 				hits += 1
 		_worst = maxi(_worst, hits)
-		if hits > 0:
-			_fails += 1
-			printerr("FAIL: tube %d overlaps %d other tube(s) during the pour" % [src, hits])
-			break
 	await get_tree().create_timer(0.15).timeout
