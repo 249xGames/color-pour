@@ -78,6 +78,14 @@ func _build() -> void:
 	_buttons = [_second_button, _retry_button, _menu_button]
 
 
+## A paid second chance is a rewarded ad; say so, the same way the boosters and
+## the fallback modal do, instead of offering it as if it were free.
+func _second_text() -> String:
+	if _second_free:
+		return _t("second_chance_free")
+	return _t("second_chance") + " \u25b6"
+
+
 func _normalized_key() -> String:
 	var k: String = _reason_key
 	if not k.begins_with("reason_"):
@@ -90,7 +98,7 @@ func _refresh_texts(_lang: String = "") -> void:
 		_build()
 	_title_label.text = _t("fail_title")
 	_reason_label.text = _t(_normalized_key())
-	_second_button.text = _t("second_chance_free") if _second_free else _t("second_chance")
+	_second_button.text = _second_text()
 	_retry_button.text = _t("retry")
 	_menu_button.text = _t("menu")
 
@@ -106,7 +114,7 @@ func set_second_chance_free(free: bool) -> void:
 	_second_free = free
 	if not _built:
 		_build()
-	_second_button.text = _t("second_chance_free") if free else _t("second_chance")
+	_second_button.text = _second_text()
 
 
 func show_modal() -> void:
