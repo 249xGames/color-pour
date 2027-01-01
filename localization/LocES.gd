@@ -66,6 +66,8 @@ const STRINGS: Dictionary = {
 	"toast_nothing_undo": "Nada que deshacer",
 	"toast_no_spill": "No hay derrame aquí",
 	"toast_tube_full": "El tubo está lleno",
+	"toast_tube_used": "Ya agregaste un tubo en este nivel",
+	"toast_not_now": "Ahora no",
 	"second_chance_done": "Segunda oportunidad usada",
 	"app_subtitle": "Vierte colores y completa la escultura.",
 	"close": "Cerrar",

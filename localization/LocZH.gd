@@ -66,6 +66,8 @@ const STRINGS: Dictionary = {
 	"toast_nothing_undo": "没有可撤销的操作",
 	"toast_no_spill": "这里没有可清理的溢出",
 	"toast_tube_full": "试管已满",
+	"toast_tube_used": "本关已经加过试管了",
+	"toast_not_now": "现在不行",
 	"second_chance_done": "已使用第二次机会",
 	"app_subtitle": "倾倒颜色，完成雕塑！",
 	"close": "关闭",

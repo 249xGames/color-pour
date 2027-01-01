@@ -608,6 +608,7 @@ func _attempt_pour(src: int, dest: int) -> void:
 	busy = false
 	AdsManager.block_interstitial = false
 	_refresh_hud()
+	_refresh_booster_texts()
 	if failed_flag or board.failed:
 		AudioManager.play_fail()
 		SaveManager.record_fail()
@@ -1109,15 +1110,7 @@ func _apply_extra_tube() -> bool:
 func _on_clean_pressed() -> void:
 	if busy or _paused_flag or board == null or board.failed:
 		return
-	var target: int = -1
-	if selected >= 0 and selected < board.tubes.size():
-		if (board.tubes[selected] as TubeState).size() > board.capacity:
-			target = selected
-	if target == -1:
-		for i in board.tubes.size():
-			if (board.tubes[i] as TubeState).size() > board.capacity:
-				target = i
-				break
+	var target: int = _spill_target()
 	if target == -1:
 		_toast(_loc("toast_no_spill"))
 		AudioManager.play_error()
@@ -1245,23 +1238,90 @@ func _refresh_texts() -> void:
 	_refresh_booster_texts()
 
 
+## Coin price of a refill once the free charges for the level are spent.
+const BOOSTER_COST: Dictionary = {"undo": 150, "tube": 500, "clean": 300}
+
+
+## What a booster is allowed to do right now. The button state is driven from
+## this, so a booster that is used up for the level, or has nothing to act on,
+## is not tappable instead of silently doing nothing when tapped.
+func booster_state(kind: String) -> Dictionary:
+	var cost: int = int(BOOSTER_COST.get(kind, 0))
+	var allowed: bool = false
+	var reason: String = ""
+	if board == null or board.failed or win_handled:
+		reason = "toast_not_now"
+	else:
+		match kind:
+			"undo":
+				allowed = board.can_undo()
+				reason = "toast_nothing_undo"
+			"tube":
+				if temp_tubes_used >= 1 or board.tubes.size() >= MAX_TUBES:
+					reason = "toast_tube_used"
+				else:
+					allowed = true
+			"clean":
+				allowed = _spill_target() >= 0
+				reason = "toast_no_spill"
+	var free_left: int = int(charges.get(kind, 0))
+	var affordable: bool = SaveManager.coins() >= cost
+	return {
+		"enabled": allowed,
+		"reason": reason,
+		"cost": cost,
+		"free": free_left,
+		"affordable": affordable,
+	}
+
+
 func _refresh_booster_texts() -> void:
-	if _undo_btn != null:
-		_undo_btn.text = _charge_text(_loc_or("undo", "Undo"), int(charges.get("undo", 0)))
-	if _tube_btn != null:
-		_tube_btn.text = _charge_text(_loc_or("add_tube", "+ Tube"), int(charges.get("tube", 0)))
-	if _clean_btn != null:
-		_clean_btn.text = _charge_text(_loc_or("clean", "Clean"), int(charges.get("clean", 0)))
+	_apply_booster(_undo_btn, "undo", _loc_or("undo", "Undo"))
+	_apply_booster(_tube_btn, "tube", _loc_or("add_tube", "+ Tube"))
+	_apply_booster(_clean_btn, "clean", _loc_or("clean", "Clean"))
 	if not _booster_buttons.is_empty():
 		_booster_buttons["undo"] = _undo_btn
 		_booster_buttons["tube"] = _tube_btn
 		_booster_buttons["clean"] = _clean_btn
 
 
-func _charge_text(base: String, count: int) -> String:
+func _apply_booster(btn: Button, kind: String, base: String) -> void:
+	if btn == null:
+		return
+	var st: Dictionary = booster_state(kind)
+	# A booster that cannot act shows its plain name: quoting a count or a price
+	# next to it would promise something the level does not allow.
+	if bool(st["enabled"]):
+		btn.text = _charge_text(base, int(st["free"]), int(st["cost"]), bool(st["affordable"]))
+	else:
+		btn.text = base
+	btn.disabled = not bool(st["enabled"])
+	var why: String = ""
+	if not bool(st["enabled"]):
+		why = _loc_or(str(st["reason"]), "")
+	btn.tooltip_text = why
+
+
+## Free charges show as a count, then the coin price, then the rewarded-ad
+## route when the player cannot afford the coins.
+func _charge_text(base: String, count: int, cost: int, affordable: bool) -> String:
 	if count > 0:
 		return "%s ·%d" % [base, count]
+	if cost > 0 and affordable:
+		return "%s ●%d" % [base, cost]
 	return base + " ▶"
+
+
+func _spill_target() -> int:
+	if board == null:
+		return -1
+	if selected >= 0 and selected < board.tubes.size():
+		if (board.tubes[selected] as TubeState).size() > board.capacity:
+			return selected
+	for i: int in board.tubes.size():
+		if (board.tubes[i] as TubeState).size() > board.capacity:
+			return i
+	return -1
 
 
 func _toast(msg: String) -> void:

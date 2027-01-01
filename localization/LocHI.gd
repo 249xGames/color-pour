@@ -68,6 +68,8 @@ const STRINGS: Dictionary = {
 	"toast_nothing_undo": "पूर्ववत करने को कुछ नहीं",
 	"toast_no_spill": "यहाँ कोई फैलाव नहीं",
 	"toast_tube_full": "ट्यूब भरी है",
+	"toast_tube_used": "इस स्तर में ट्यूब पहले ही जोड़ी जा चुकी है",
+	"toast_not_now": "अभी नहीं",
 	"second_chance_done": "दूसरा मौका उपयोग हुआ",
 	"app_subtitle": "रंग डालें, मूर्ति पूरी करें!",
 	"close": "बंद करें",
