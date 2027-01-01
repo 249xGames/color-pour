@@ -51,7 +51,12 @@ func _ready() -> void:
 	game.call("_on_tube_tapped", src)
 	await get_tree().create_timer(0.15).timeout
 	game.call("_on_tube_tapped", dst)
-	await get_tree().create_timer(1.2).timeout
+	# The carry animation runs for a couple of seconds; wait for it to finish.
+	var guard: int = 0
+	while bool(game.get("busy")) and guard < 400:
+		await get_tree().process_frame
+		guard += 1
+	await get_tree().create_timer(0.2).timeout
 	var after: String = String(board.call("encode"))
 	var moves: int = int(board.get("moves"))
 	if moves != 1 or after == before:

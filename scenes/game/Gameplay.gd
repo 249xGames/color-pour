@@ -593,43 +593,64 @@ func _attempt_pour(src: int, dest: int) -> void:
 		_on_win()
 
 
-## The pour: the source tube stays exactly where it sits, tips its mouth toward
-## the target, the liquid leaves the tilted lip and falls into the target's
-## mouth, then the tube rights itself. Nothing is displaced, so the tube never
-## crosses another tube; the stream is routed over the tallest tube between
-## source and target so the liquid does not cross another tube's glass either.
-## The board has already applied the move, so this is decoration: every await
-## re-checks the level generation and the node, the display is resynced from
-## the board afterwards, and `busy` spans the whole animation so a fast second
-## tap cannot double-apply.
+## The pour: the source tube lifts out of its cell, crosses above the board to
+## the target's column, comes down to the target's mouth, tips its mouth toward
+## it, pours, rights itself and settles back into its own cell. The lift and the
+## descent are clamped to the board's own glass where it can be, the tube always
+## lands on its exact cell, and the stream runs from the tilted lip down into the
+## mouth. The board has already applied the move, so this is decoration: every
+## await re-checks the level generation and the node, the display is resynced
+## from the board afterwards, and `busy` spans the whole animation so a fast
+## second tap cannot double-apply.
 func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: String, amount: int, gen: int) -> void:
 	var reduced: bool = _reduced()
-	var dir: float = signf(dest_node.get_global_rect().get_center().x - src_node.get_global_rect().get_center().x)
+	var size: Vector2 = src_node.size
+	var cell: Vector2 = src_node.position
+	var dest_cell: Vector2 = dest_node.position
+	var mouth: Vector2 = _host_local(_top_global(dest_node))
+	var tilt: float = 0.16
+	var tilt_time: float = 0.12
+	var stream_time: float = 0.28
+	var dir: float = signf(dest_cell.x - cell.x)
 	if is_zero_approx(dir):
 		dir = 1.0
-	var tilt: float = 0.20
-	var tilt_time: float = 0.18
-	var stream_time: float = 0.34
 	var dest_before: Array = []
 	dest_before.append_array(dest_node.display_layers)
 
 	src_node.set_selected(false)
 	src_node.z_index = 10
 	src_node.set_pouring(true)
-	src_node.pivot_offset = Vector2(src_node.size.x * 0.5, src_node.size.y)
-	if reduced:
-		src_node.rotation = dir * tilt
-	else:
+	src_node.pivot_offset = Vector2(size.x * 0.5, size.y)
+
+	# The lane above the top row: the only place on this board a whole tube fits
+	# without sitting on another tube's glass.
+	var lane: float = _pour_lane_y(size)
+	# Hover directly over the target's mouth, as low as the glass allows.
+	var hover: Vector2 = Vector2(dest_cell.x, _pour_hover_y(dest_cell.x, size, dir * tilt, lane, mouth.y))
+
+	if not reduced:
+		await _move_tube(src_node, Vector2(cell.x, lane), 0.20)
+		if gen != _level_gen or not is_instance_valid(src_node):
+			return
+		await _move_tube(src_node, Vector2(hover.x, lane), 0.24)
+		if gen != _level_gen or not is_instance_valid(src_node):
+			return
+		if not hover.is_equal_approx(Vector2(hover.x, lane)):
+			await _move_tube(src_node, hover, 0.16)
+			if gen != _level_gen or not is_instance_valid(src_node):
+				return
 		var tip: Tween = create_tween()
 		tip.tween_property(src_node, "rotation", dir * tilt, tilt_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		await tip.finished
 		if gen != _level_gen or not is_instance_valid(src_node) or not is_instance_valid(dest_node):
 			return
+	else:
+		src_node.rotation = dir * tilt
 
 	# The lip is the mouth's edge on the side facing the target, in global
 	# space, so the stream starts where the liquid would actually leave.
 	var lip: Vector2 = src_node.get_global_transform() * Vector2(
-		src_node.size.x * 0.5 + dir * (src_node.size.x * 0.5 - 8.0), 6.0
+		size.x * 0.5 + dir * (size.x * 0.5 - 8.0), 6.0
 	)
 	var to_global: Vector2 = _top_global(dest_node)
 	var control_g: Vector2 = _stream_control(lip, to_global, src_node, dest_node)
@@ -665,13 +686,106 @@ func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: Str
 	src_node.set_pouring(false)
 	if reduced:
 		src_node.rotation = 0.0
+		src_node.position = cell
 	else:
 		var right: Tween = create_tween()
 		right.tween_property(src_node, "rotation", 0.0, tilt_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		await right.finished
+		if gen != _level_gen or not is_instance_valid(src_node):
+			return
+		# Back the way it came, then down into its own cell.
+		if not src_node.position.is_equal_approx(Vector2(src_node.position.x, lane)):
+			await _move_tube(src_node, Vector2(src_node.position.x, lane), 0.18)
+			if gen != _level_gen or not is_instance_valid(src_node):
+				return
+		await _move_tube(src_node, Vector2(cell.x, lane), 0.24)
+		if gen != _level_gen or not is_instance_valid(src_node):
+			return
+		await _move_tube(src_node, cell, 0.18)
 	if is_instance_valid(src_node):
 		src_node.z_index = 0
 	_layout_tubes()
+
+
+## One leg of the carry: a single eased tween on the tube's position.
+func _move_tube(node: TubeNode, to: Vector2, secs: float) -> void:
+	if not is_instance_valid(node):
+		return
+	var tw: Tween = create_tween()
+	tw.tween_property(node, "position", to, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+
+
+## Y of the lane a carried tube crosses in: above the top row by its own height,
+## so the whole tube clears every other tube's glass on the way across.
+func _pour_lane_y(size: Vector2) -> float:
+	var top: float = INF
+	for i: int in _tube_nodes.size():
+		var node: TubeNode = _tube_nodes[i]
+		if node == null or not is_instance_valid(node):
+			continue
+		top = minf(top, node.position.y)
+	if not is_finite(top):
+		return 0.0
+	# The board fills the screen, so a lane fully above the top row is off the
+	# top of the frame. Keep the carry on screen instead: it crosses in front of
+	# the top row, which is the only place a whole tube fits in view.
+	return maxf(6.0, top - size.y - 10.0)
+
+
+## How far down the tube may come at `x` before its tilted glass would touch
+## another tube's glass: starts at the lane and steps down until it is clear,
+## stopping just above the target's mouth. Returns the lane when even the lane
+## is the lowest clear place (a column packed to the top row).
+func _pour_hover_y(x: float, size: Vector2, rot: float, lane: float, mouth_y: float) -> float:
+	var floor_y: float = maxf(6.0, mouth_y - size.y - 10.0)
+	if floor_y <= lane:
+		return lane
+	var y: float = lane
+	while y <= floor_y:
+		if _pour_slot_clear(x, y, size, rot):
+			return y
+		y += 2.0
+	return floor_y
+
+
+func _pour_slot_clear(x: float, y: float, size: Vector2, rot: float) -> bool:
+	var box: Rect2 = _tilted_rect(Vector2(x, y), size, rot)
+	for i: int in _tube_nodes.size():
+		var node: TubeNode = _tube_nodes[i]
+		if node == null or not is_instance_valid(node):
+			continue
+		if node.position.is_equal_approx(Vector2(x, y)):
+			continue
+		if box.grow(2.0).intersects(node.get_rect()):
+			return false
+	return true
+
+
+## The axis-aligned box a tube occupies when it is rotated about its bottom
+## centre pivot, in its parent's space.
+func _tilted_rect(pos: Vector2, size: Vector2, rot: float) -> Rect2:
+	var pivot: Vector2 = pos + Vector2(size.x * 0.5, size.y)
+	var corners: Array[Vector2] = [
+		pos,
+		pos + Vector2(size.x, 0.0),
+		pos + Vector2(0.0, size.y),
+		pos + size,
+	]
+	var lo: Vector2 = Vector2(INF, INF)
+	var hi: Vector2 = Vector2(-INF, -INF)
+	for c: Vector2 in corners:
+		var p: Vector2 = pivot + (c - pivot).rotated(rot)
+		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
+		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
+	return Rect2(lo, hi - lo)
+
+
+## Global to the board host's own space, where the tube positions live.
+func _host_local(global_pos: Vector2) -> Vector2:
+	if _board_host == null:
+		return _global_to_local(global_pos)
+	return _board_host.get_global_transform().affine_inverse() * global_pos
 
 
 ## Control point for the stream: above the tallest tube whose column sits

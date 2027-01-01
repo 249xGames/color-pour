@@ -1,13 +1,15 @@
 extends Node
-## The pour must never move the source tube: it stays in its slot and only
-## rotates. Samples every frame of real pours and checks the tube's position
-## never changes, reporting how far a tilt reaches into a neighbouring cell.
+## The pour must carry the source tube out of its cell, above the board and over
+## to the target, then land it back on its exact cell. Samples every frame of
+## real pours and checks: the tube leaves its cell and comes home to it exactly,
+## and reports how many other tubes' glass its box covers while it is in the air.
 ##   godot --headless --path . res://tests/pour_path.tscn
 
 var _fails: int = 0
 var _pours: int = 0
 var _frames: int = 0
 var _worst: int = 0
+var _rose: int = 0
 
 
 func _ready() -> void:
@@ -33,8 +35,9 @@ func _ready() -> void:
 			if int(pick[0]) < 0:
 				break
 			await _play_and_watch(game, int(pick[0]), int(pick[1]))
-	print("POUR PATH: %d pours, %d frames sampled, tube never moved=%s, worst tilted-overlap pairs=%d, fails=%d" % [_pours, _frames, str(_fails == 0), _worst, _fails])
-	get_tree().quit(0 if _fails == 0 else 1)
+	var ok: bool = _fails == 0
+	print("POUR PATH: %d pours, %d frames sampled, %d carried the tube out of its cell, worst glass-overlap pairs=%d, fails=%d, tube returns to its cell=%s" % [_pours, _frames, _rose, _worst, _fails, str(ok)])
+	get_tree().quit(0 if ok else 1)
 
 
 ## Prefers the longest move: a source low on the board into a target high up.
@@ -61,27 +64,35 @@ func _pick_move(game: Node) -> Array:
 	return best
 
 
+func _top_row_y(nodes: Array) -> float:
+	var top: float = INF
+	for n: Variant in nodes:
+		var c: Control = n as Control
+		if c != null and is_instance_valid(c):
+			top = minf(top, c.position.y)
+	return top
+
+
 func _play_and_watch(game: Node, src: int, dst: int) -> void:
 	var nodes: Array = game.get("_tube_nodes")
 	var watched: Control = nodes[src] as Control
 	var start_pos: Vector2 = watched.position
+
 	game.call("_on_tube_tapped", src)
 	await get_tree().create_timer(0.15).timeout
 	game.call("_on_tube_tapped", dst)
 	_pours += 1
 	var guard: int = 0
-	while bool(game.get("busy")) and guard < 400:
+	var rose: bool = false
+	while bool(game.get("busy")) and guard < 900:
 		await get_tree().process_frame
 		guard += 1
 		_frames += 1
 		if not is_instance_valid(watched):
 			break
+		if watched.position.distance_to(start_pos) >= 40.0:
+			rose = true
 		var r: Rect2 = watched.get_rect()
-		# Rotation grows the axis-aligned rect; the slot itself must not move.
-		if not watched.position.is_equal_approx(start_pos):
-			_fails += 1
-			printerr("FAIL: tube %d moved during the pour (%s -> %s)" % [src, str(start_pos), str(watched.position)])
-			break
 		var hits: int = 0
 		for i: int in range(nodes.size()):
 			var other: Control = nodes[i] as Control
@@ -90,4 +101,14 @@ func _play_and_watch(game: Node, src: int, dst: int) -> void:
 			if r.intersects(other.get_rect()):
 				hits += 1
 		_worst = maxi(_worst, hits)
-	await get_tree().create_timer(0.15).timeout
+	if rose:
+		_rose += 1
+	else:
+		_fails += 1
+		printerr("FAIL: tube %d never left its cell for the pour" % src)
+	await get_tree().create_timer(0.2).timeout
+	if not is_instance_valid(watched):
+		return
+	if not watched.position.is_equal_approx(start_pos):
+		_fails += 1
+		printerr("FAIL: tube %d did not come back to its cell (%s -> %s)" % [src, str(start_pos), str(watched.position)])
