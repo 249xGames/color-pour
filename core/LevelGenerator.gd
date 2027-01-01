@@ -109,10 +109,37 @@ static func generate(level_id: int, base_id: int = 19, with_solution: bool = fal
 		}
 		if not bool(LevelValidator.validate(level).get("ok", false)):
 			continue
+		# The chain can carry moves that only top up a tube that is already
+		# pure, and a pure tube of any size already wins. Trim the solution at
+		# the first winning position so par is the moves actually needed, not
+		# the whole construction.
+		var trimmed: Array = _trim_to_win(level, built["solution"])
+		if trimmed.is_empty():
+			continue
+		level["par_moves"] = trimmed.size()
 		if with_solution:
-			level["solution"] = built["solution"]
+			level["solution"] = trimmed
 		return level
 	return {}
+
+
+## Plays the construction solution on a real BoardState and cuts it at the
+## first position where the board is won. Returns [] if the chain never wins.
+static func _trim_to_win(level: Dictionary, solution: Array) -> Array:
+	var b: BoardState = BoardState.from_level(level)
+	if b.is_won():
+		return []
+	var out: Array = []
+	for mv_v: Variant in solution:
+		var mv: Array = mv_v
+		if not bool(b.pour(int(mv[0]), int(mv[1])).get("ok", false)):
+			return []
+		out.append(mv)
+		if b.failed:
+			return []
+		if b.is_won():
+			return out
+	return []
 
 
 ## Cheap structural read on a dealt board: empty tubes, colors already
