@@ -24,7 +24,8 @@ func _ready() -> void:
 	for h in [1280, 800]:
 		get_window().content_scale_size = Vector2i(720, h)
 		await get_tree().create_timer(0.3).timeout
-		for level in [1, 5, 8, 16, 18]:
+		# 19 and 120 are generated endless levels: 6 and 10 tubes.
+		for level in [1, 5, 8, 16, 18, 19, 120]:
 			await _scenario(game, level, h)
 	print("LAYOUT CHECK SUMMARY fails=", _fails)
 	get_tree().quit(0 if _fails == 0 else 1)

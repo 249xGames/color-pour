@@ -4,6 +4,10 @@ extends RefCounted
 
 const LEVELS_DIR: String = "res://data/levels"
 
+## Generated levels are cached: a fail retry must deal the identical board, and
+## the same id always regenerates the same level anyway.
+static var _generated_cache: Dictionary = {}
+
 
 static func level_ids() -> Array[int]:
 	var ids: Array[int] = []
@@ -13,6 +17,32 @@ static func level_ids() -> Array[int]:
 			ids.append(int(d.get("level_id", -1)))
 	ids.sort()
 	return ids
+
+
+## Highest hand-authored level id. Anything above it is generated.
+static func last_authored_id() -> int:
+	var ids: Array[int] = level_ids()
+	if ids.is_empty():
+		return 0
+	return ids[ids.size() - 1]
+
+
+static func is_generated(id: int) -> bool:
+	return id > last_authored_id()
+
+
+## The level to play next, given the completed ids: the first authored level
+## not finished yet, or the level after the furthest one completed once the
+## hand-authored run is over. Endless play never runs out.
+static func next_level_id(completed: Array) -> int:
+	var last: int = last_authored_id()
+	for i: int in range(1, last + 1):
+		if not completed.has(i):
+			return i
+	var highest: int = last
+	for v: Variant in completed:
+		highest = maxi(highest, int(v))
+	return highest + 1
 
 
 static func load_level(id: int) -> Dictionary:
@@ -25,7 +55,19 @@ static func load_level(id: int) -> Dictionary:
 		var d2: Dictionary = _load_dict(path)
 		if int(d2.get("level_id", -1)) == id:
 			return d2
+	if id > last_authored_id():
+		return generated_level(id)
 	return {}
+
+
+## Endless level for `id`, built by LevelGenerator and cached for the session.
+static func generated_level(id: int) -> Dictionary:
+	if _generated_cache.has(id):
+		return (_generated_cache[id] as Dictionary).duplicate(true)
+	var level: Dictionary = LevelGenerator.generate(id, last_authored_id() + 1)
+	if not level.is_empty():
+		_generated_cache[id] = level
+	return level
 
 
 static func list_levels() -> Array[Dictionary]:

@@ -164,17 +164,11 @@ func refresh(_lang: String = "") -> void:
 		_preview.call("set_skin", str(sm.call("get_setting", "skin", "default")))
 	if _preview != null and _preview.has_method("set_sculpt"):
 		_preview.set_sculpt(sculpt_id, progress)
+	# Same rule as the play button: the label keeps counting into the endless
+	# generated levels once the hand-authored run is finished.
 	var next_level: int = 1
-	var ids = LevelLoader.level_ids()
-	if ids != null and ids.size() > 0:
-		next_level = int(ids[0])
-		if sm != null and sm.has_method("is_level_completed"):
-			for id_v in ids:
-				var lid: int = int(id_v)
-				if not bool(sm.call("is_level_completed", lid)):
-					next_level = lid
-					break
-				next_level = lid
+	if sm != null and sm.has_method("completed_levels"):
+		next_level = LevelLoader.next_level_id(sm.call("completed_levels"))
 	var fmt: String = _t("level_num")
 	_level_label.text = fmt % next_level if fmt.contains("%d") else _t("level") + " " + str(next_level)
 	_subtitle_label.text = _t("app_subtitle")

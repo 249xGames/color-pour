@@ -18,6 +18,7 @@ func _init() -> void:
 	_test_validator()
 	_test_solver_tiny()
 	_test_levels()
+	_test_endless()
 	_test_notifications()
 	_test_iap()
 	print("SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -319,6 +320,115 @@ func _test_levels() -> void:
 				if not bool(b.pour(int(mv[0]), int(mv[1])).get("ok", false)):
 					replay_ok = false
 			check(replay_ok and b.is_won() and not b.failed, "level %d solution replays to a win" % lid)
+
+
+func _test_endless() -> void:
+	# Boundary: the hand-authored run ends at 18, everything above is generated.
+	check(LevelLoader.last_authored_id() == 18, "endless: last authored level is 18")
+	check(not LevelLoader.is_generated(18), "endless: level 18 is authored")
+	check(LevelLoader.is_generated(19), "endless: level 19 is generated")
+
+	# Progression rule shared by the play button and the menu label.
+	var done_all: Array = []
+	for i: int in range(1, 19):
+		done_all.append(i)
+	check(LevelLoader.next_level_id([]) == 1, "endless: fresh save starts at level 1")
+	check(LevelLoader.next_level_id([1, 2, 4]) == 3, "endless: next_level_id fills the first gap")
+	check(LevelLoader.next_level_id(done_all) == 19, "endless: after level 18 comes level 19")
+	check(LevelLoader.next_level_id([1, 2, 3, 19]) == 4, "endless: a finished endless level does not skip authored ones")
+	var deep: Array = done_all.duplicate()
+	deep.append(19)
+	deep.append(20)
+	check(LevelLoader.next_level_id(deep) == 21, "endless: endless keeps counting past 20")
+
+	# Every generated level must validate, deal a playable board, and come with
+	# a solution the game's own pour rules replay to a win.
+	var ids: Array[int] = [19, 20, 21, 22, 25, 30, 40, 55, 70, 85, 100, 120, 200]
+	var all_valid: bool = true
+	var all_replay: bool = true
+	var all_par: bool = true
+	var all_empty: bool = true
+	var colors_ok: bool = true
+	var last_colors: int = 0
+	var par_total: int = 0
+	for lid: int in ids:
+		var lvl: Dictionary = LevelGenerator.generate(lid, 19, true)
+		check(not lvl.is_empty(), "endless %d generates a level" % lid)
+		if lvl.is_empty():
+			continue
+		var v: Dictionary = LevelValidator.validate(lvl)
+		if not bool(v.get("ok", false)):
+			all_valid = false
+			print("  level %d invalid: %s" % [lid, str(v.get("errors", []))])
+		var solution: Array = lvl.get("solution", [])
+		check(solution.size() == int(lvl.get("par_moves", -1)), "endless %d par is the construction length" % lid)
+		par_total += solution.size()
+		var b: BoardState = BoardState.from_level(lvl)
+		for mv_v: Variant in solution:
+			var mv: Array = mv_v
+			if not bool(b.pour(int(mv[0]), int(mv[1])).get("ok", false)):
+				all_replay = false
+		if not (b.is_won() and not b.failed):
+			all_replay = false
+			print("  level %d construction solution does not win" % lid)
+		if solution.size() < 6:
+			all_par = false
+		var empties: int = 0
+		for t_v: Variant in (lvl.get("tubes", []) as Array):
+			if ((t_v as Dictionary)["layers"] as Array).is_empty():
+				empties += 1
+		if empties < 1:
+			all_empty = false
+		var colors: int = int(LevelGenerator.config_for(lid, 19)["colors"])
+		if colors < last_colors:
+			colors_ok = false
+		last_colors = colors
+	check(all_valid, "endless: every generated level validates")
+	check(all_replay, "endless: every generated solution replays to a win")
+	check(all_par, "endless: generated par is a real move count")
+	check(all_empty, "endless: every generated board keeps an empty tube")
+	check(colors_ok, "endless: color count never steps back")
+	check(par_total > 0, "endless: generated pars are positive")
+
+	# The same id always deals the same board (fail retry must not reshuffle).
+	var a: Dictionary = LevelGenerator.generate(37, 19)
+	var b2: Dictionary = LevelGenerator.generate(37, 19)
+	check(a.get("tubes", []) == b2.get("tubes", []), "endless: generation is deterministic per id")
+	check(a.get("tubes", []) != LevelGenerator.generate(38, 19).get("tubes", []), "endless: different ids deal different boards")
+
+	# Difficulty curve: colors ramp 4 -> 8 and mixing rises across the run.
+	check(int(LevelGenerator.config_for(19, 19)["colors"]) == 4, "endless: starts at 4 colors")
+	check(int(LevelGenerator.config_for(79, 19)["colors"]) == 8, "endless: ramps to 8 colors")
+	check(float(LevelGenerator.difficulty_for(19, 19)) == 0.0, "endless: difficulty starts at 0")
+	check(float(LevelGenerator.difficulty_for(200, 19)) == 1.0, "endless: difficulty saturates")
+	var early_mix: float = 0.0
+	var late_mix: float = 0.0
+	for lid: int in range(19, 29):
+		early_mix += _level_mix(LevelGenerator.generate(lid, 19))
+	for lid: int in range(100, 110):
+		late_mix += _level_mix(LevelGenerator.generate(lid, 19))
+	check(late_mix / 10.0 > early_mix / 10.0, "endless: late levels are more interleaved than early ones (%.2f > %.2f)" % [late_mix / 10.0, early_mix / 10.0])
+
+	# Independent proof for a cheap sample: the BFS in LevelValidator must also
+	# solve generated boards, and never need more moves than the construction.
+	for lid: int in [19, 21, 25, 30]:
+		var lvl2: Dictionary = LevelGenerator.generate(lid, 19)
+		var res: Dictionary = LevelValidator.solve(lvl2, 200000)
+		check(bool(res.get("solvable", false)) and not bool(res.get("truncated", true)), "endless %d solves under BFS" % lid)
+		check((res.get("moves", []) as Array).size() <= int(lvl2.get("par_moves", -1)), "endless %d BFS par is within the construction par" % lid)
+
+	# LevelLoader serves generated levels through the same call the game uses.
+	var loaded: Dictionary = LevelLoader.load_level(19)
+	check(int(loaded.get("level_id", -1)) == 19, "endless: loader serves level 19")
+	check(bool(loaded.get("generated", false)), "endless: loaded level 19 is marked generated")
+	check(loaded.get("tubes", []) == LevelLoader.load_level(19).get("tubes", []), "endless: loader repeats the same board")
+
+
+func _level_mix(level: Dictionary) -> float:
+	var layers: Array = []
+	for t_v: Variant in (level.get("tubes", []) as Array):
+		layers.append((t_v as Dictionary)["layers"])
+	return float(LevelGenerator.board_stats(layers, 4)["mix"])
 
 
 const _NM_SCRIPT := preload("res://autoload/NotificationsManager.gd")

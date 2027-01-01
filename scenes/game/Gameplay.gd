@@ -644,7 +644,8 @@ func _shake_tube(i: int) -> void:
 func _on_win() -> void:
 	win_handled = true
 	var gen: int = _level_gen
-	var reward: int = 50 + current_level_id * 10
+	# Capped so endless levels cannot inflate the coin economy without limit.
+	var reward: int = 50 + mini(current_level_id, 30) * 10
 	_last_reward = reward
 	var sculpt_id: String = ""
 	var add: float = 0.0

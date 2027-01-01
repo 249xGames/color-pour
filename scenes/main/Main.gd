@@ -169,14 +169,12 @@ func _on_onboarding_completed() -> void:
 
 
 func _on_play_pressed() -> void:
-	var max_id: int = 1
-	var ids = LevelLoader.level_ids()
-	if ids != null and ids.size() > 0:
-		max_id = int(ids[ids.size() - 1])
+	# Next unfinished level; past the hand-authored run this keeps counting
+	# into the generated endless levels instead of replaying the last one.
 	var level_id: int = 1
 	var sm: Node = get_node_or_null("/root/SaveManager")
-	if sm != null and sm.has_method("current_level_id"):
-		level_id = int(sm.call("current_level_id", max_id))
+	if sm != null and sm.has_method("completed_levels"):
+		level_id = LevelLoader.next_level_id(sm.call("completed_levels"))
 	_show("game")
 	var game: Control = _screen("game")
 	if game != null and game.has_method("start_level"):
