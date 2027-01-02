@@ -18,6 +18,7 @@ var temp_tubes_used: int = 0
 var win_handled: bool = false
 var current_level_id: int = 0
 var skin: String = "default"
+var tube_theme: String = TubeTheme.DEFAULT_KEY
 
 var _paused_flag: bool = false
 var _level_gen: int = 0
@@ -340,6 +341,7 @@ func start_level(level_id: int) -> void:
 	_paused_flag = false
 	_initial_tube_count = board.tubes.size()
 	skin = str(SaveManager.get_setting("skin", "default"))
+	tube_theme = TubeTheme.normalize(str(SaveManager.get_setting("tube_theme", TubeTheme.DEFAULT_KEY)))
 	if _companion != null:
 		_companion.set_skin(skin)
 	if _placeholder_label != null:
@@ -400,6 +402,7 @@ func _sync_node(node: TubeNode, i: int) -> void:
 	if board == null or i < 0 or i >= board.tubes.size():
 		return
 	node.skin = skin
+	node.tube_theme = tube_theme
 	node.refresh_from_state(board.tubes[i] as TubeState, _locked_for(i))
 	node.set_selected(i == selected)
 
@@ -625,7 +628,7 @@ func _play_pour_animation(src_node: TubeNode, dest_node: TubeNode, color_id: Str
 	var th: float = -1.90 if from_right else 1.90
 	var k: float = 1.26
 	var lip_local: Vector2 = Vector2(
-		size.x * 0.5 + (-1.0 if from_right else 1.0) * (size.x * 0.5 - 6.0), 2.0
+		size.x * 0.5 + (-1.0 if from_right else 1.0) * (size.x * 0.5 - TubeTheme.lip_inset(tube_theme)), 2.0
 	)
 	# The lip holds above the target's mouth and off to the side of it, so the
 	# stream is what crosses the gap and the two tubes never look joined.
@@ -1514,11 +1517,13 @@ func _on_save_changed(_arg: Variant = null) -> void:
 
 func _on_settings_changed(_arg: Variant = null) -> void:
 	skin = str(SaveManager.get_setting("skin", "default"))
+	tube_theme = TubeTheme.normalize(str(SaveManager.get_setting("tube_theme", TubeTheme.DEFAULT_KEY)))
 	if _companion != null:
 		_companion.set_skin(skin)
 	for node in _tube_nodes:
 		if is_instance_valid(node):
 			node.skin = skin
+			node.tube_theme = tube_theme
 	_refresh_all_tubes()
 	_refresh_hud()
 

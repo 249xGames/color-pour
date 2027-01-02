@@ -33,6 +33,8 @@ func default_data() -> Dictionary:
 			"reduced_motion": false,
 			"language": "en",
 			"skin": "default",
+			"tube_theme": "classic",
+			"owned_themes": ["classic"],
 			"notifications_enabled": true,
 			"notifications_asked": false,
 			"notifications_permission": "unknown",

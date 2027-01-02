@@ -8,6 +8,7 @@ var tube_id: String = ""
 var tube_index: int = -1
 var capacity: int = 4
 var skin: String = "default"
+var tube_theme: String = TubeTheme.DEFAULT_KEY
 var display_layers: Array[String] = []
 var is_selected: bool = false
 var is_locked_now: bool = false
@@ -182,15 +183,22 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var rect_size: Vector2 = size if size.x > 10.0 and size.y > 10.0 else Vector2(90.0, 260.0)
+	var theme_p: Dictionary = TubeTheme.params(tube_theme)
 	var glass: Rect2 = Rect2(Vector2(6.0, 6.0 + _lift_px), rect_size - Vector2(12.0, 12.0))
+	var inset: float = float(theme_p.get("inner_inset", 5.0))
+	var inner_top: float = float(theme_p.get("inner_top", 28.0))
 	var inner: Rect2 = Rect2(
-		glass.position.x + 5.0,
-		glass.position.y + 28.0,
-		glass.size.x - 10.0,
-		glass.size.y - 33.0
+		glass.position.x + inset,
+		glass.position.y + inner_top,
+		glass.size.x - inset * 2.0,
+		glass.size.y - inner_top - 5.0
 	)
 	_ensure_styles()
 	draw_style_box(_glass_style, glass)
+	var rim: float = float(theme_p.get("rim", 0.0))
+	if rim > 0.0:
+		var rim_rect: Rect2 = Rect2(glass.position.x - 3.0, glass.position.y - rim, glass.size.x + 6.0, rim + 2.0)
+		draw_style_box(_glass_style, rim_rect)
 
 	var cap: int = maxi(1, capacity)
 	var cell_h: float = inner.size.y / float(cap)
@@ -286,10 +294,11 @@ func _draw_lock(glass: Rect2) -> void:
 
 
 func _ensure_styles() -> void:
-	if _glass_style != null and _glass_skin == skin:
+	var style_key: String = skin + "|" + TubeTheme.normalize(tube_theme)
+	if _glass_style != null and _glass_skin == style_key:
 		return
 	_glass_style = StyleBoxFlat.new()
-	_glass_skin = skin
+	_glass_skin = style_key
 	match skin:
 		"pastel":
 			_glass_style.bg_color = Color(1.0, 1.0, 1.0, 0.24)
@@ -303,8 +312,12 @@ func _ensure_styles() -> void:
 		_:
 			_glass_style.bg_color = Color(1.0, 1.0, 1.0, 0.18)
 			_glass_style.border_color = Color(0.35, 0.42, 0.55, 0.55)
-	_glass_style.set_border_width_all(2)
-	_glass_style.set_corner_radius_all(18)
+	var shape: Dictionary = TubeTheme.params(tube_theme)
+	_glass_style.set_border_width_all(int(shape.get("wall", 2)))
+	_glass_style.corner_radius_top_left = int(shape.get("corner_top", 18.0))
+	_glass_style.corner_radius_top_right = int(shape.get("corner_top", 18.0))
+	_glass_style.corner_radius_bottom_left = int(shape.get("corner_bottom", 18.0))
+	_glass_style.corner_radius_bottom_right = int(shape.get("corner_bottom", 18.0))
 
 
 func _selection_style_for() -> StyleBoxFlat:

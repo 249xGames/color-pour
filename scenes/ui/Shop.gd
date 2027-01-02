@@ -18,6 +18,8 @@ var _no_ads_state: Label
 var _no_ads_buy: Button
 var _restore_button: Button
 var _restore_label: Label
+var _themes_header: Label
+var _themes_box: VBoxContainer
 var _skins_header: Label
 var _coins_pill: PanelContainer
 var _skins_box: VBoxContainer
@@ -196,6 +198,11 @@ func _build() -> void:
 	_restore_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_restore_label.visible = false
 	content.add_child(_restore_label)
+	_themes_header = UITheme.label(_t("tube_theme"), 28, Color(0.16, 0.18, 0.28)) as Label
+	content.add_child(_themes_header)
+	_themes_box = VBoxContainer.new()
+	_themes_box.add_theme_constant_override("separation", 8)
+	content.add_child(_themes_box)
 	_skins_header = UITheme.label(_t("skin"), 28, Color(0.16, 0.18, 0.28)) as Label
 	content.add_child(_skins_header)
 	_skins_box = VBoxContainer.new()
@@ -218,6 +225,10 @@ func refresh(_lang: String = "") -> void:
 	_no_ads_title.text = _t("no_ads")
 	_no_ads_desc.text = _t("no_ads_desc")
 	_restore_button.text = _t("restore")
+	_themes_header.text = _t("tube_theme")
+	_clear_box(_themes_box)
+	for theme_key: String in TubeTheme.keys():
+		_add_theme_row(theme_key)
 	_skins_header.text = _t("skin")
 	UITheme.set_coins_pill(_coins_pill, "● " + str(_coins()))
 	var sm: Node = _save()
@@ -242,6 +253,115 @@ func refresh(_lang: String = "") -> void:
 	_add_skin_row("pastel", SKU_PASTEL, skin)
 	_add_skin_row("neon", SKU_NEON, skin)
 	_add_skin_row("crystal", SKU_CRYSTAL, skin)
+
+
+## One row per tube theme: a live preview drawn by TubeNode itself, so what the
+## player sees here is the shape they get on the board.
+func _add_theme_row(key: String) -> void:
+	var card: PanelContainer = _card()
+	_themes_box.add_child(card)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 16)
+	m.add_theme_constant_override("margin_right", 16)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 14)
+	card.add_child(m)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	m.add_child(col)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	col.add_child(row)
+	var preview := TubeNode.new()
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview.custom_minimum_size = Vector2(58.0, 108.0)
+	preview.size = Vector2(58.0, 108.0)
+	preview.capacity = 4
+	preview.skin = _current_skin()
+	preview.tube_theme = key
+	preview.display_layers = ["berry", "mango", "mint", "sky"]
+	row.add_child(preview)
+	var name_label: Label = UITheme.label(_t("theme_" + key), 24, Color(0.16, 0.18, 0.28)) as Label
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(name_label)
+	if key == _current_theme():
+		var active_chip := PanelContainer.new()
+		active_chip.add_theme_stylebox_override("panel", UITheme.flat_style(Color(0.85, 0.96, 0.88), 14, 2, Color(0.14, 0.55, 0.28, 0.55)))
+		var active: Label = UITheme.label(_t("selected"), 18, Color(0.10, 0.42, 0.20)) as Label
+		active.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		active.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		active_chip.add_child(active)
+		row.add_child(active_chip)
+		return
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 10)
+	col.add_child(actions)
+	if _owns_theme(key):
+		var b: Button = UITheme.secondary_button(_t("select")) as Button
+		b.custom_minimum_size = Vector2(0.0, 56.0)
+		b.add_theme_font_size_override("font_size", 22)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_on_select_theme.bind(key))
+		actions.add_child(b)
+	else:
+		var price: int = TubeTheme.coin_price(key)
+		var b2: Button = UITheme.gold_button(_coin_price_text(price)) as Button
+		b2.custom_minimum_size = Vector2(0.0, 56.0)
+		b2.add_theme_font_size_override("font_size", 21)
+		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b2.disabled = _coins() < price
+		b2.pressed.connect(_on_buy_theme_coins.bind(key, price))
+		actions.add_child(b2)
+
+
+func _current_skin() -> String:
+	var sm: Node = _save()
+	if sm != null and sm.has_method("get_setting"):
+		return str(sm.call("get_setting", "skin", "default"))
+	return "default"
+
+
+func _current_theme() -> String:
+	var sm: Node = _save()
+	if sm != null and sm.has_method("get_setting"):
+		return TubeTheme.normalize(str(sm.call("get_setting", "tube_theme", TubeTheme.DEFAULT_KEY)))
+	return TubeTheme.DEFAULT_KEY
+
+
+func _owns_theme(key: String) -> bool:
+	if key == TubeTheme.DEFAULT_KEY:
+		return true
+	var sm: Node = _save()
+	if sm == null or not sm.has_method("get_setting"):
+		return false
+	var owned: Array = sm.call("get_setting", "owned_themes", [TubeTheme.DEFAULT_KEY])
+	return owned.has(key)
+
+
+func _on_select_theme(key: String) -> void:
+	var sm: Node = _save()
+	if sm != null and sm.has_method("set_setting"):
+		sm.call("set_setting", "tube_theme", key)
+	_play_coin()
+	refresh()
+
+
+func _on_buy_theme_coins(key: String, price: int) -> void:
+	var sm: Node = _save()
+	if sm == null or not sm.has_method("spend_coins"):
+		return
+	if not bool(sm.call("spend_coins", price)):
+		refresh()
+		return
+	if sm.has_method("get_setting") and sm.has_method("set_setting"):
+		var owned: Array = sm.call("get_setting", "owned_themes", [TubeTheme.DEFAULT_KEY])
+		if not owned.has(key):
+			owned.append(key)
+		sm.call("set_setting", "owned_themes", owned)
+		sm.call("set_setting", "tube_theme", key)
+	_play_coin()
+	refresh()
 
 
 func _add_skin_row(key: String, sku: String, active_skin: String) -> void:
