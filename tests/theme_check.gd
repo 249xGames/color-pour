@@ -8,6 +8,13 @@ extends Node
 var _fails: int = 0
 
 
+func _collect_button_texts(node: Node, out: Array[String]) -> void:
+	if node is Button:
+		out.append((node as Button).text)
+	for child: Node in node.get_children():
+		_collect_button_texts(child, out)
+
+
 func _ready() -> void:
 	var sm: Node = get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("set_setting"):
@@ -58,5 +65,31 @@ func _ready() -> void:
 		if same:
 			_fails += 1
 			printerr("FAIL: every theme reports the same lip inset, the pour is not being told the shape")
+	# The shop must show a coin price for a theme the player does not own, or the
+	# unlock is invisible and someone will complain they were charged blind.
+	if sm != null and sm.has_method("set_setting"):
+		sm.call("set_setting", "owned_themes", ["classic"])
+		sm.call("set_setting", "tube_theme", "classic")
+	var shop_scene: PackedScene = load("res://scenes/ui/shop.tscn") as PackedScene
+	if shop_scene != null:
+		var shop: Node = shop_scene.instantiate()
+		add_child(shop)
+		if shop is Control:
+			(shop as Control).set_anchors_preset(Control.PRESET_FULL_RECT)
+		await get_tree().create_timer(0.6).timeout
+		var texts: Array[String] = []
+		_collect_button_texts(shop, texts)
+		for key: String in ["lab", "round"]:
+			var price: int = TubeTheme.coin_price(key)
+			var found: bool = false
+			for t2: String in texts:
+				if t2.contains(str(price)):
+					found = true
+					break
+			if not found:
+				_fails += 1
+				printerr("FAIL: shop shows no %d coin price for the %s theme" % [price, key])
+		shop.queue_free()
+		await get_tree().process_frame
 	print("THEME CHECK: %d themes, lip insets=%s, fails=%d" % [TubeTheme.keys().size(), str(lips), _fails])
 	get_tree().quit(0 if _fails == 0 else 1)

@@ -50,6 +50,11 @@ func _ready() -> void:
 		game.queue_free()
 		await get_tree().process_frame
 
+	# Shoot the shop on a fresh account: only the default owned, so the coin
+	# price path for the other two themes is what the frame actually shows.
+	if sm != null and sm.has_method("set_setting"):
+		sm.call("set_setting", "owned_themes", ["classic"])
+		sm.call("set_setting", "tube_theme", "classic")
 	var shop_packed: PackedScene = load("res://scenes/ui/shop.tscn") as PackedScene
 	if shop_packed != null:
 		var shop: Node = shop_packed.instantiate()
