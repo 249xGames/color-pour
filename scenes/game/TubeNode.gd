@@ -187,11 +187,14 @@ func _draw() -> void:
 	var glass: Rect2 = Rect2(Vector2(6.0, 6.0 + _lift_px), rect_size - Vector2(12.0, 12.0))
 	var inset: float = float(theme_p.get("inner_inset", 5.0))
 	var inner_top: float = float(theme_p.get("inner_top", 28.0))
+	var wall: float = float(theme_p.get("wall", 2.0))
+	# The well runs to the glass's own inner bottom, so the lowest layer sits on
+	# the base instead of stopping short and leaving a crescent of empty glass.
 	var inner: Rect2 = Rect2(
 		glass.position.x + inset,
 		glass.position.y + inner_top,
 		glass.size.x - inset * 2.0,
-		glass.size.y - inner_top - 5.0
+		glass.size.y - inner_top - wall
 	)
 	_ensure_styles()
 	draw_style_box(_glass_style, glass)
@@ -333,15 +336,21 @@ func _selection_style_for() -> StyleBoxFlat:
 
 
 func _style_for(col: Color, is_bottom: bool) -> StyleBoxFlat:
-	var key: String = str(col.to_rgba32()) + ("_b" if is_bottom else "_n")
+	var radius: int = 0
+	if is_bottom:
+		# The liquid follows the glass's own base, not a fixed radius: a rect
+		# with the wrong radius either clips the corner or leaves a gap.
+		var shape: Dictionary = TubeTheme.params(tube_theme)
+		radius = maxi(0, int(float(shape.get("corner_bottom", 18.0)) - float(shape.get("wall", 2.0))))
+	var key: String = str(col.to_rgba32()) + ("_b%d" % radius if is_bottom else "_n")
 	if _layer_styles.has(key):
 		return _layer_styles[key] as StyleBoxFlat
 	var s: StyleBoxFlat = StyleBoxFlat.new()
 	s.bg_color = col
 	s.set_corner_radius_all(0)
 	if is_bottom:
-		s.corner_radius_bottom_left = 12
-		s.corner_radius_bottom_right = 12
+		s.corner_radius_bottom_left = radius
+		s.corner_radius_bottom_right = radius
 	_layer_styles[key] = s
 	return s
 
